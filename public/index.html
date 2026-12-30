@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Review an AI-edited food ad against the original photograph, locally.">
+  <title>As Advertised? · Food ad verification</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="As Advertised home"><span class="brand-mark" aria-hidden="true"></span>As Advertised<span class="question">?</span></a>
+    <nav aria-label="Workspace">
+      <button type="button" id="nav-audit" aria-current="page">Image audit</button>
+      <button type="button" id="nav-benchmark">Benchmark</button>
+    </nav>
+    <span class="private"><span aria-hidden="true"></span>Local workspace</span>
+  </header>
+
+  <main>
+    <div id="audit-view">
+      <section class="intro" aria-labelledby="audit-title">
+        <div><h1 id="audit-title">Check the <em>ad.</em></h1><p>Compare a food promotion with the original photo before it goes live.</p></div>
+        <div class="intro-actions">
+          <label class="button secondary file-button">Import evidence<input id="import-evidence" type="file" accept=".json,application/json"></label>
+        </div>
+      </section>
+
+      <div class="workspace">
+        <div class="primary-column">
+          <section class="card comparison" aria-labelledby="pair-title">
+            <div class="section-heading"><div><h2 id="pair-title">Photo comparison</h2><p id="pair-context">Use photos of the same order.</p></div><label class="toggle"><input type="checkbox" id="show-overlays" checked>Show regions</label></div>
+            <div class="photo-grid">
+              <figure><figcaption><span><span class="dot reference-dot"></span>Reference photo</span><label class="file-button plain">Choose image<input id="reference-file" type="file" accept="image/jpeg,image/png,image/webp"></label></figcaption><div class="photo" id="reference-photo"><p>Choose an original photo.</p></div><p class="file-meta" id="reference-meta"></p></figure>
+              <figure><figcaption><span><span class="dot draft-dot"></span>Draft ad</span><label class="file-button plain">Choose image<input id="draft-file" type="file" accept="image/jpeg,image/png,image/webp"></label></figcaption><div class="photo" id="draft-photo"><p>Choose the edited image.</p></div><p class="file-meta" id="draft-meta"></p></figure>
+            </div>
+            <label class="field offer" for="seller-note">What comes with the order? <span>Optional</span><textarea id="seller-note" maxlength="600" rows="2" placeholder="Describe the dish and included sides in English or Hinglish."></textarea></label>
+            <details><summary>Edit provenance</summary><div class="photo-grid"><label class="field">Image editor<input class="text-input" id="editor-model" maxlength="100" placeholder="Name and version"></label><label class="field">Editing request<input class="text-input" id="editor-prompt" maxlength="600" placeholder="The exact prompt used"></label></div></details>
+            <div class="actions run-actions">
+              <button type="button" id="run-audit" class="button primary">Run comparison</button>
+              <button type="button" id="run-vision" class="button secondary" disabled>Run local vision ×3</button>
+              <span class="model-caption" id="vision-caption">Checking for a local vision model.</span>
+            </div>
+            <p id="message" class="message" role="status" aria-live="polite"></p>
+          </section>
+
+          <section class="card review-card" aria-labelledby="review-title">
+            <div class="section-heading"><div><h2 id="review-title">Record what you see</h2><p>Add visible items and confirm their counts in both photos.</p></div><button type="button" class="button secondary compact" id="add-count">Add item</button></div>
+            <div class="count-head" aria-hidden="true"><span>Item</span><span>Reference</span><span>Draft</span><span></span></div>
+            <div id="counts"></div>
+            <label class="field" for="human-verdict">Your review<select id="human-verdict"><option value="">Choose a result</option><option value="changed">Customer-relevant change confirmed</option><option value="clean">No customer-relevant change found</option><option value="unclear">Unable to verify</option></select></label>
+            <label class="field" for="human-note">Reviewer notes <span>Optional</span><textarea id="human-note" rows="2" maxlength="600" placeholder="Describe what changed or why a detail is hard to verify."></textarea></label>
+            <div class="actions"><button type="button" id="download-evidence" class="button secondary">Export evidence</button><button type="button" id="log-case" class="button secondary">Save to benchmark</button></div>
+          </section>
+        </div>
+
+        <aside class="card findings" aria-labelledby="findings-title">
+          <div class="section-heading"><h2 id="findings-title">Findings</h2></div>
+          <div class="verdict" id="verdict" data-tone="neutral" aria-live="polite"><span class="verdict-icon" aria-hidden="true">○</span><div><strong id="verdict-title">Waiting for photos</strong><p id="verdict-detail">Add a reference and a draft to compare.</p></div></div>
+          <div id="finding-list"></div>
+          <details id="methods"><summary>Check details</summary><div id="method-list"></div></details>
+          <div class="fix-card"><h3>Keep the original meal</h3><p>Place the photographed food on a new background, then review the result.</p><div class="actions"><button type="button" class="button secondary" id="open-fix">Replace background</button><button type="button" class="button secondary" id="restore-draft" hidden>Restore draft</button><button type="button" class="button secondary" id="save-fix" hidden>Save corrected image</button></div></div>
+        </aside>
+      </div>
+    </div>
+
+    <section id="benchmark-view" hidden aria-labelledby="benchmark-title">
+      <div class="intro"><div><h1 id="benchmark-title">Benchmark</h1><p>Compare automated findings with your recorded judgments.</p></div><button type="button" id="download-benchmark" class="button secondary">Export results CSV</button></div>
+      <div class="metrics" id="metrics"></div>
+      <section class="card ledger" aria-labelledby="cases-title"><div class="section-heading"><div><h2 id="cases-title">Reviewed cases</h2><p>Save a reviewed photo pair from the audit to add it here.</p></div></div><div id="case-list"></div></section>
+    </section>
+  </main>
+
+  <dialog id="fix-dialog" aria-labelledby="fix-title">
+    <div class="section-heading"><div><h2 id="fix-title">Protect the meal</h2><p>Click around the entire serving to draw a closed outline.</p></div><button type="button" id="close-fix" class="button secondary compact">Close</button></div>
+    <canvas id="mask-canvas" width="660" height="430" tabindex="0" aria-label="Draw an outline around the food. Use arrow keys to move and Enter to add a point."></canvas>
+    <div class="actions"><button class="button secondary compact" type="button" id="undo-point">Undo point</button><button class="button secondary compact" type="button" id="reset-points">Reset outline</button><span id="point-count" aria-live="polite"></span></div>
+    <p>Select an empty background image or use the built-in studio background.</p>
+    <div class="actions"><label class="button secondary file-button">Choose background<input id="background-file" type="file" accept="image/jpeg,image/png,image/webp"></label><button type="button" id="render-fix" class="button primary">Preview and recheck</button></div>
+    <p id="fix-message" role="status" aria-live="polite"></p>
+  </dialog>
+</body>
+</html>

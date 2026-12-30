@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>As Advertised? · Menu studio</title>
+  <link rel="stylesheet" href="/workflow.css">
+  <script src="/workflow.mjs" type="module"></script>
+</head>
+<body>
+  <div class="frame">
+    <header class="header">
+      <a class="brand" href="/" aria-label="As Advertised home"><span class="brand-icon" aria-hidden="true"><i></i></span>As Advertised?</a>
+      <nav aria-label="Demo views">
+        <button data-view="menu" aria-current="page">Menu studio</button>
+        <button data-view="diner">Diner check</button>
+        <button data-view="event">Event preview</button>
+      </nav>
+      <span class="local"><i></i> Local workspace</span>
+    </header>
+
+    <main>
+      <section id="menu-view" aria-labelledby="menu-title">
+        <div class="page-top">
+          <div><div class="crumb">Merchant dashboard <span>/</span> Menu</div><h1 id="menu-title">Review a menu photo.</h1></div>
+        </div>
+        <div class="app-card">
+          <div class="listing-top">
+            <div class="listing-name"><span class="store-icon" aria-hidden="true">▦</span><div><b>Your menu listing</b></div></div>
+            <label class="button primary" id="upload-label">Upload menu image<input type="file" id="upload-draft" accept="image/jpeg,image/png,image/webp"></label>
+          </div>
+          <div class="photo-grid">
+            <figure>
+              <figcaption><span><i class="green-dot"></i> Reference photo</span><label class="text-button upload-text">Change<input type="file" id="upload-reference" aria-label="Change reference photo" accept="image/jpeg,image/png,image/webp"></label></figcaption>
+              <div class="photo" id="source-photo"></div>
+            </figure>
+            <figure>
+              <figcaption><span><i class="amber-dot" id="draft-dot"></i> <span id="draft-title">Uploaded draft</span></span><button class="text-button" id="select-crop" type="button" hidden>Select dish area</button></figcaption>
+              <div class="photo" id="draft-photo"></div>
+            </figure>
+          </div>
+          <div class="result" id="menu-result" data-tone="warning" aria-live="polite">
+            <span class="result-icon" id="result-icon" aria-hidden="true">!</span>
+            <div class="result-copy"><b id="result-title">Checking the image…</b><p id="result-detail"></p></div>
+            <div class="result-actions">
+              <button type="button" class="button dark" id="fix-draft" hidden>Use original food</button>
+              <button type="button" class="button dark" id="download-image" hidden>Download corrected image</button>
+              <button type="button" class="text-button" id="undo-fix" hidden>Undo</button>
+            </div>
+          </div>
+          <div class="card-footer"><span>Private comparison</span><button class="text-button" type="button" id="show-evidence">View checks</button></div>
+          <div class="evidence" id="evidence" hidden></div>
+        </div>
+      </section>
+
+      <section id="diner-view" aria-labelledby="diner-title" hidden>
+        <div class="page-top"><div><div class="crumb">Customer tools</div><h1 id="diner-title">Check what’s shown.</h1></div></div>
+        <div class="app-card diner-card">
+          <div class="switch" role="group" aria-label="Customer action"><button id="mode-report" aria-pressed="true">Report a mismatch</button><button id="mode-check" aria-pressed="false">Check a menu photo</button></div>
+          <div class="diner-fields"><label>Restaurant<input type="text" id="restaurant" maxlength="120" placeholder="Restaurant name"></label><label>Location<input type="text" maxlength="120" id="location" placeholder="City or neighborhood"></label></div>
+          <div class="photo-grid diner-photos">
+            <figure><figcaption><span id="diner-first-title">Printed poster</span><label class="text-button upload-text">Upload image<input id="report-poster" aria-label="Upload poster or menu image" type="file" accept="image/jpeg,image/png,image/webp"></label></figcaption><div class="photo" id="poster-photo"></div></figure>
+            <figure><figcaption><span>What arrived</span><label class="text-button upload-text">Upload image<input id="report-received" aria-label="Upload photo of the received order" type="file" accept="image/jpeg,image/png,image/webp"></label></figcaption><div class="photo" id="received-photo"></div></figure>
+          </div>
+          <div class="diner-toolbar"><button class="button primary" type="button" id="save-report">Save report</button><span id="diner-message" role="status"></span></div>
+          <div class="result" id="diner-result" hidden aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section id="event-view" aria-labelledby="event-title" hidden>
+        <div class="page-top"><div><div class="crumb">Preview</div><h1 id="event-title">Check an event poster.</h1></div></div>
+        <div class="app-card event-card">
+          <div class="photo-grid event-grid">
+            <figure><figcaption><span>Event poster</span><label class="text-button upload-text">Upload poster<input type="file" id="event-poster-file" accept="image/jpeg,image/png,image/webp"></label></figcaption><div class="photo event-photo" id="event-poster"></div></figure>
+            <figure><figcaption><span>Venue reference</span><label class="text-button upload-text">Add photo<input type="file" id="event-venue-file" accept="image/jpeg,image/png,image/webp"></label></figcaption><div class="photo event-photo" id="event-venue"><span class="photo-placeholder">Add a matching venue photo</span></div></figure>
+          </div>
+          <div class="result" data-tone="warning" aria-live="polite"><span class="result-icon" aria-hidden="true">!</span><div class="result-copy"><b>Check the advertised setup</b><p id="event-message">Add a photo of the exact venue and setup to review what the poster depicts.</p></div></div>
+        </div>
+      </section>
+
+      <footer>As Advertised? <span>Pre-publication image checks</span></footer>
+    </main>
+  </div>
+</body>
+</html>

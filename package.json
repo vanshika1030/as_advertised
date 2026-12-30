@@ -1,0 +1,19 @@
+{
+  "name": "as-advertised",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "test:verification": "node scripts/check-verification.mjs",
+    "test:scale": "python -B scripts/test_scale.py && node scripts/check-scale.mjs",
+    "setup:scale": "python -m pip install --no-user --no-deps --target .model/ocr rapidocr-onnxruntime==1.4.4 shapely==2.2.0 pyclipper==1.4.0",
+    "setup:detector": "node scripts/setup-detector.mjs"
+  },
+  "dependencies": {
+    "@tensorflow-models/coco-ssd": "2.2.3",
+    "@tensorflow/tfjs": "4.22.0"
+  }
+}

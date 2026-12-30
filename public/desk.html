@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#22202c">
+  <title>As Advertised? | Menu photo reviews</title>
+  <link rel="stylesheet" href="/desk.css">
+  <script type="module" src="/desk.mjs"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="As Advertised home"><span class="brand-mark" aria-hidden="true">✓</span><span>As Advertised<span class="brand-accent">?</span></span></a>
+    <nav class="queue-nav" aria-label="Review queue">
+      <button type="button" data-filter="all" aria-current="page">All reviews <span data-count="all">0</span></button>
+      <button type="button" data-filter="open">Needs decision <span data-count="open">0</span></button>
+      <button type="button" data-filter="approved">Approved <span data-count="approved">0</span></button>
+      <button type="button" data-filter="changes">Changes requested <span data-count="changes">0</span></button>
+    </nav>
+    <div class="sidebar-bottom">
+      <button type="button" id="feedback-open">Reviewer feedback</button>
+      <a href="/studio">Diner and event tools <span aria-hidden="true">↗</span></a>
+      <a href="/lab">Evaluation lab <span aria-hidden="true">↗</span></a>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <span>Catalog <span class="breadcrumb-divider" aria-hidden="true">/</span> Photo review</span>
+      <span class="local-status"><i aria-hidden="true"></i> Local workspace</span>
+    </header>
+    <div class="page">
+      <header class="page-heading">
+        <div><h1>Menu photo reviews</h1><p>Catch changes to what customers expect before a photo goes live.</p></div>
+        <button class="btn primary" type="button" id="new-review"><span aria-hidden="true">＋</span> New review</button>
+      </header>
+      <p class="notice" id="notice" role="status" hidden></p>
+      <div class="layout">
+        <section class="queue" aria-labelledby="queue-heading">
+          <div class="queue-heading"><h2 id="queue-heading">Review queue</h2><button type="button" class="link-button" id="refresh-queue" aria-label="Refresh queue" title="Refresh queue">↻</button></div>
+          <label class="queue-search"><span class="sr-only">Search reviews</span><input id="queue-search" type="search" placeholder="Find a menu item"></label>
+          <div class="queue-list" id="queue-list"></div>
+        </section>
+        <section class="workspace" id="workspace" aria-label="Listing review" aria-busy="true">
+          <div class="empty-state"><h2>Opening your review queue</h2></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="intake-dialog" aria-labelledby="intake-title">
+    <form id="intake-form">
+      <header class="dialog-heading"><div><h2 id="intake-title">Start a menu photo review</h2><p>Choose the draft for this exact menu item.</p></div><button type="button" class="close" aria-label="Close" data-close>×</button></header>
+      <div class="field-grid">
+        <label>Menu item <input name="item" maxlength="100" placeholder="Tikka and pulao platter" required></label>
+        <label>Merchant or location <input name="merchant" maxlength="100" placeholder="Restaurant name" required></label>
+        <label>Catalog ID <span class="optional">Optional</span><input name="catalogId" maxlength="100" placeholder="SKU or listing ID"></label>
+        <label>What comes with the order <span class="optional">Optional</span><input name="included" maxlength="500" placeholder="E.g. two sauces, served in the tray"></label>
+      </div>
+      <div class="field-grid photo-fields">
+        <label class="file-field" data-drop><strong>Original dish photo</strong><span data-filename>Drop or choose an unedited reference</span><input name="reference" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Original dish photo"></label>
+        <label class="file-field" data-drop><strong>Proposed menu photo</strong><span data-filename>Drop or choose the listing draft</span><input name="draft" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Proposed menu photo" required></label>
+      </div>
+      <p class="form-error" id="intake-error" role="alert" hidden></p>
+      <footer class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary" type="submit">Start review</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="decision-dialog" aria-labelledby="decision-title">
+    <form id="decision-form">
+      <header class="dialog-heading"><div><h2 id="decision-title"></h2><p id="decision-explainer"></p></div><button type="button" class="close" aria-label="Close" data-close>×</button></header>
+      <label class="note-label"><span id="decision-label"></span><textarea id="decision-note" rows="4" maxlength="1000" required></textarea></label>
+      <p class="form-error" id="decision-error" role="alert" hidden></p>
+      <footer class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary" id="decision-submit" type="submit"></button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="feedback-dialog" aria-labelledby="feedback-title">
+    <header class="dialog-heading"><div><h2 id="feedback-title">Reviewer feedback</h2><p>Labels from your real listing reviews.</p></div><button type="button" class="close" aria-label="Close" data-close>×</button></header>
+    <div id="feedback-content"></div>
+    <footer class="dialog-actions"><button class="btn ghost" type="button" data-close>Close</button></footer>
+  </dialog>
+</body>
+</html>
