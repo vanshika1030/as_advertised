@@ -1,163 +1,160 @@
-# As Advertised? | Menu accuracy
+# As Advertised?
 
-Run `npm start` on Node 22.13 or later. Open [Add a dish](http://127.0.0.1:4173/check). The local menu starts empty on a new installation. The [two-photo demo](http://127.0.0.1:4173/demo) uses a separate practice order and never contributes reports to the menu.
+**Would you expect fries with this burger?**
 
-1. Add one menu photo, the branch and dish name. Confirm the suggested items, then choose **Save to menu**. The diner sees a merchant listing with no serving check. No cooking, weighing or counting is needed to list a dish.
+If the menu shows them, a diner has a good reason to say yes. As Advertised? helps a restaurant catch that promise before publishing, compare it with what arrived and fix the listing when the two disagree.
 
-The [Merchant desk](http://127.0.0.1:4173/merchant) requests a new photo after the first mismatch report for the active listing. Diners see the old image only through the previous listing link. Dismissing the prompt or closing a report leaves the request open. The kitchen must approve a fresh serving photo or approve the use of a photo explicitly offered by a diner for that listing. Feed sharing and menu use have separate consent controls. Earlier orders keep their checkout image.
+[Run the demo](#run-the-demo) · [Replay the experiments](evaluation/README.md) · [System architecture](#system-architecture) · [Platform API](docs/integration.md) · [Operator guide](docs/operator-guide.md)
 
-The local checker compares the menu and serving inventories. A missing detection is a review signal, since food can be hidden or misidentified. The merchant sees reports from the last 30 days across photo versions. Three or more prompt a deeper three-view check. A report with a valid unused delivery receipt also submits a mismatch rating. Self-entered order IDs cannot change the match rate. The [community feed](http://127.0.0.1:4173/diner?reports) includes four fictional examples pairing AI-generated menu ads with credited Wikimedia Commons serving photos. These examples never enter the database.
+![Merchant review showing why a second burger ad is on hold. The new photo shows fries and a breaded patty while the delivery photo suggests a grilled patty.](docs/replacement-review.png)
 
-### Checking a serving later
+*The second ad looks convincing. It still shows fries. In this guided case, the restaurant can switch to the diner’s photo because the diner gave permission. The walkthrough uses saved model suggestions and hand-marked boxes. [Run the same case through the local model](evaluation/README.md#3-replay-the-burger-report).*
 
-1. Choose **Optional three-view check** on the dish. Confirm the listing details. Choose **Scale photos · g** for a weighed serving or **Count pieces** for countable items.
-2. Capture or upload top, side and close-up views of the same serving. The browser checks for near duplicates. For a piece count, mark the items on both the top view and listing. For grams, photograph the empty container on a whole-gram digital scale. Then fill it and use the side view to show both the food and the display. Keep the same container and avoid resetting the scale between shots. Check the highlighted digits. If the reading is wrong, retake the photo. A shortfall or conflicting piece count blocks saving.
-3. Run the three comparisons. Look at each angle and select findings to inspect the highlights. **Use original food** makes a lightly adjusted JPEG from the top view, then reruns the checks. The merchant can restore the prior preview before saving. The app saves processed photos up to 1,800 pixels on the longest edge and the final inspection. Adding a replacement creates a version. No listing is sent to a delivery service.
-4. Add packing photos to track recurring flags. Merchant decisions and browser scans carry no public score weight.
-5. [Diner](http://127.0.0.1:4173/diner) accepts a mismatch report with a photo, order ID, category and description. Sharing is opt-in. The [local feed](http://127.0.0.1:4173/diner?reports) shows both photos and replies without the order ID. All local users can switch to merchant mode, including for private reports. Do not use real customer identifiers for presentations. The merchant can respond or close a report. Ordinary reports never vote in the public rate.
+## The edit that started this
 
-### Offline detection
+The kitchen served red and green sauces in compartments on a tray. An AI edit kept both sauces there and added two more bowls on the table. A customer looking at the menu could reasonably expect those extra sides.
 
-The browser uses the locally cached COCO-SSD model and image rules for vessel counts, dark-rimmed red or green sauce bowls, pea-like spots, changes in colour and aligned regions. Non-overlapping views may naturally miss items. These checks cannot authenticate an angle, exact ingredients or the source of an upload.
+| Camera photo | AI edit |
+| :---: | :---: |
+| ![Rice and tikka with sauces inside the tray](evaluation/rice-original.jpg) | ![The same meal with two additional sauce bowls beside the tray](evaluation/rice-edit.png) |
+| **Two sauces in the tray** | **The same sauces plus two extra bowls** |
 
-The dish worker uses the installed Python runtime with PyTorch, Pillow, open_clip_torch and ViT-B-32 DataComp weights cached locally. To override discovery, point `AS_ADVERTISED_PYTHON` to a Python executable and `AS_ADVERTISED_CLIP` to a compatible local safetensors file. The worker loads offline. A cold start can take a minute. The local name and side prompts are compared with images via CLIP cosine similarity. Low similarity to the dish name and other views can prompt a retake. Cutoffs are heuristic. No probabilities or authenticated verdicts are implied. The server checks the actual submitted JPEGs and caches the CLIP response by image content and claims. Weight submissions require local dish recognition. Piece-based checks can continue with manual name review when that service is unavailable. Browser-generated object and colour findings remain advisory.
+The useful question for a menu reviewer is **what changed about the offer?** Better lighting is welcome. Extra items need checking. This works even when nobody knows which editor produced the image.
 
-### Automatic scale reading
+### Why this matters
 
-Scale checks happen during a serving check. There is no manual weight input. The reader looks for a single advertised gram or kilogram quantity in the menu photo, dish name and ingredient text. Use one dish per image. A detected weight or previous gram listing becomes the target for this version. Conflicting targets and switching a gram promise to counts are blocked. If there is no target, the measured net becomes the new listing weight. The reader can miss printed claims and may confuse an individual ingredient weight with the whole portion.
-
-With the scale set to whole grams, show one clear display including the screen border and g indicator. If taring, photograph the empty container at zero. Keep the scale level and stationary. A side-angle photo must include the food too. Avoid glare, decorative text near the display, and partial digits.
-
-The Python reader runs offline using RapidOCR, ONNX Runtime and OpenCV. Each scale image is analyzed at three sizes and contrasts. At least two passes must agree, with no contradictory accepted reading. Some seven-segment displays receive an additional glyph check. The server checks for a display border, compares 32 × 32 grayscale images outside the digits for a visible change, and rejects exact replays and some near-identical photos with the same reading. The extra similarity check applies to new evidence. Both photos and small grayscale signatures stay in the local database. The server computes filled minus empty, blocks a shortfall, and rejects manually supplied scale readings. The diner menu shows the source of a gram claim without the photos. Older manual records retain their legacy label.
-
-This is a check of photographed readings. It does not authenticate the scale or detect every edited photo. Repeated OCR can make the same mistake. Printed digits, re-encoded images, a reset tare, swapped containers, staging and concealed weight can defeat photo evidence. Camera and gallery inputs are both user-controlled. The photographed serving is not evidence about a later delivery. Public match rates remain separate. For higher assurance a platform would need independently managed weighing equipment tied to orders and spot checks of deliveries.
-
-This machine already has the local OCR dependencies. On a new setup, install Python 3.11 with numpy, Pillow, OpenCV, PyYAML, six and onnxruntime. Run `npm run setup:scale` to install the pinned OCR package and geometry dependencies into `.model/ocr`. Run `npm run test:scale` to exercise the synthetic whole-gram, negative, blurred, decimal, wrong-unit and LCD fixtures and the in-memory storage checks. Field performance across real scales remains unmeasured.
-
-## What the match rate measures
-
-Only the delivery platform can register a purchase. The diner supplies the opinion. Each buyer’s most recent definite answer by delivery date contributes once per dish across all photo versions in the last 90 days. Divide matching answers by all counted answers. Unanswered orders and “unsure” have no vote. Their buyers still enter the coverage denominator. Coverage is distinct responding buyers with a definite answer divided by all distinct delivered buyers recorded for this dish in that window.
-
-The pilot requires 10 responding accounts, 20% coverage and a registered delivery within 14 days. These cutoffs are design choices awaiting validation. The 95% Wilson interval describes sampling uncertainty among respondents under an independent binomial model. Self-selection, collusion and missing delivery records can still bias the result. A rate measures reported visual agreement. It cannot prove ingredients, AI use, authenticity or fulfillment.
-
-## Visible items and packing checks
-
-Upload a single dish in **Add a dish**. The local OpenCLIP worker scores food descriptions on the whole photo and overlapping crops. Separate image rules propose red and green sauce bowls and possible peas. Only these shape-based suggestions have automatic location boxes. The burger demo labels its manually marked locations. Suggestions are fallible, especially for mixed dishes and hidden items. Never use them for allergy decisions.
-
-* The new listing form preselects visible items. Untick anything the kitchen does not serve. Replace the image or correct the selection before publishing. Only final answers are recorded as merchant declarations. During a full check, review every suggestion. **Use original food** runs the comparison again on a gently brightened top view.
-* For a local recording, run `npm run rehearse` and open http://127.0.0.1:4187/check. This runs both portals against an in-memory menu. **New take** clears this practice menu. The shortcuts read local files from `.model/demo/` named `ad.jpg`, `meal.png` and `replacement.png`. These private photos stay outside Git. Regular uploads work without them.
-* The burger check compares visible sides, drink suggestions and patty appearance using local OpenCLIP scores. The thresholds were tuned on the demo case. Up to three recent reports on the current listing are checked with receipt-backed reports first. The check can miss hidden or misclassified items. A photo flag alone cannot establish deception or validate a purchase.
-* A diner report requires a replacement photo. Changing the checklist cannot clear this hold. The server checks file digests and visual fingerprints to catch reused photos. Crops and edits may evade this check, and similar images can be mistaken for duplicates.
-* **Misread** records a disputed suggestion. The server compares each menu suggestion against three serving views and keeps those results even when the merchant disagrees. A missing visual match does not prove an ingredient is absent. Diners can see when a merchant-confirmed item was unclear across all views.
-* **Merchant → Pack an order** records the pilot order ID before deciding whether a photo is needed. Local IDs are self-reported, so omitted orders cannot be detected. The first order per listing version needs one photo. For later orders the starting probability is 5%. The order keeps its decision on retry. A selected order expires after 15 minutes. Missing items, short readings and expired checks are flagged for review. The first accepted submission stays on record.
-* For weighed dishes, place the empty box on the scale and press tare **before** filling it for this one-photo check. Capture the packed food and whole display together. This differs from the two-photo onboarding process. The tool cannot confirm zeroing, freshness or delivery of that same box. Count-based packing checks look for visible items and do not independently verify an exact number of pieces.
-* One flagged check in the last five completed or expired checks for the current listing, or one concerned receipt holder in 30 days for the dish, raises sampling to 20%. Two flagged checks or three distinct concerned buyers raise it to 40% and prompt rechecking. Five consecutive checks without flags and no recent concerns lower it to 2%. These pilot thresholds have not been validated. Check results never count as diner votes.
-* In **Evaluation lab**, compare an original and an edit, record a human label and save to Benchmark. The paired food metric tests whether the edit has a suggested item without a match in the reference. Metrics are case-level. A correct flag on one item can coexist with misses on others. Use the evidence export to inspect individual findings.
-
-## Connecting one independent provider
-
-This is a loopback integration contract. There is no live Swiggy or Zomato connection. The operator supplies a provider-owned Ed25519 **public** key in PEM format via the `AS_ADVERTISED_DELIVERY_KEY` file path before startup. Keep the private key on the provider side. The first successful registration pins the key. A different key suppresses results and requires an operator-managed migration.
-
-With the key configured, manual order starts are disabled. Send each order to `POST /api/menu/packing` using the signed envelope and headers described below. Sign a payload containing `{type:'as-advertised.packing.v1', dish, listing, photo, code, ordered}`. Use a unique opaque order code per dish (up to 70 characters, case and whitespace insensitive), the current listing and photo hash, and an order timestamp within the past hour. The response includes the check ID, selection, reason and deadline. The merchant can refresh Spot checks to submit a pending photo. A packing request cannot issue a receipt. Delivery events remain separate. Production requires reconciling both streams against the full order ledger.
-
-1. The provider records the immutable dish ID, listing ID and photo hash from `GET /api/menu/diner` at checkout. It maps the branch, dish and size to a stable opaque item ID. It must register **every** eligible delivered dish, independent of kitchen uploads, complaints and refund status.
-2. For each purchase and dish, the provider creates a random 32-byte secret encoded as unpadded base64url. Keep this code private. Set `receipt` to the lowercase hex SHA-256 digest of its 43-character UTF-8 representation. Use stable, opaque 64-character lowercase hex identifiers for `purchase`, `buyer` and `item`. Keep buyer identifiers stable across repeat orders and avoid personal data. Use UTC epoch milliseconds for `ordered` and `delivered`.
-3. Serialize the fields below as one JSON string. Sign its exact UTF-8 bytes using Ed25519. Send a JSON object with the string `payload` and its unpadded base64url `signature` to `POST /api/menu/deliveries` from the trusted backend within 24 hours. Use `Content-Type: application/json` and omit the browser Origin header. The same purchase and dish can be retried with the same registration facts.
-
-```js
-const payload = JSON.stringify({
-  type: 'as-advertised.delivered.v1',
-  purchase, buyer, item, dish, listing, photo, ordered, delivered, receipt
-})
-```
-
-4. After registration the platform privately invites the buyer through `/diner#receipt=<code>` or **Rate with receipt**. The browser strips the fragment on opening. Only the digest is stored. A response consumes the code atomically. The code expires seven days after delivery. The merchant catalog exposes aggregate feedback only.
-
-Run `npm test` for the scoring, photo and review checks. Run `npm run test:verification` for a local HTTP test with an ephemeral key and in-memory catalog. It exercises provider registration, signature rejection, receipt binding, duplicate attempts and the first publishable score. It leaves the live menu untouched.
-
-## Before deployment
-
-The two local views share a single computer and lack separate accounts. The SQLite file lives under `%LOCALAPPDATA%/AsAdvertised/menu/catalog.sqlite` on Windows. Set `AS_ADVERTISED_MENU_DIR` to choose another private folder. Anyone who controls the server, database or signing credentials can undermine local results. Treat this as a prototype. The platform must operate the service independently of merchants.
-
-Production needs authenticated buyer sessions bound to the receipt, tenant isolation and photo permissions, secure transport, redacted logs, anti-abuse controls, consent and retention rules, an appeal path, and reconciliation against the complete fulfillment ledger. Bearer codes can be forwarded. Multiple accounts can collude. Provider omissions can hide unfavorable deliveries. Signed events authenticate the sender and supplied fields. They cannot establish what physically arrived. Validate sampling thresholds against independently audited orders before using the rate in rankings or penalties.
-
-## Using the separate review desk at /reviews
-
-1. Start a review. Enter the item and merchant, then add the camera photo and proposed menu image. A catalog ID and description of what ships with the order help the reviewer confirm the right item and serving.
-2. Open the review. Amber boxes mark possible added sauce bowls or other visual changes. Mint rings mark pea-like spots. Select a finding to focus the highlights and label it as confirmed, false alarm, or uncertain. A missing original blocks approval and can be requested from the merchant.
-3. Approve the original or the draft, or save a change request. When keeping a flagged draft, record how you verified it. Download the approved photo or copy the merchant note. A revised photo starts a linked review and can carry over the existing original. The earlier decision stays in the record.
-
-Changes stay on the local computer. The app keeps the review queue and source images in its local data directory. The default on this prototype is an `as-advertised-reviews` folder in the operating system's temporary directory. For a regular pilot, set `AS_ADVERTISED_DATA_DIR` to a persistent private directory before starting the server. Keep it outside any synced or shared workspace. There is no automatic publishing or message sending.
-
-Use **New review** to add your own photos. Diner reports and side-by-side event checks are available under **Diner and event tools**. The evaluation lab remains at `/lab`.
-
-## Run
-
-Use Node.js 22.13 or newer. From this folder:
-
-```powershell
-npm.cmd ci --ignore-scripts
-npm.cmd run setup:detector
-npm.cmd start
-```
-
-Open `http://127.0.0.1:4173`. The dependency install and detector setup download public runtime assets and weights. Subsequent comparisons run offline. The local server binds to loopback. Photos are processed in the browser for image alignment and object detection. The optional local vision step sends resized images to a locally running Ollama process only when you click **Run local vision ×3**. Benchmark summaries stay in this browser. Evidence exports contain the images and should be kept wherever you keep the originals.
-
-This checkout includes the installed dependencies and downloaded detector for the current machine. You can start this copy with `npm.cmd start`.
-
-The checks run on the image pixels. Diner reports are stored locally in IndexedDB. The diner comparison uses the menu and order photos supplied by the diner.
-
-## Integration
-
-The local API supports a handoff from an existing catalog flow. The host supplies the reference photo keyed to the exact merchant, location, item, and variant. The host owns listing publication. This version runs on loopback and does not connect to delivery providers.
-
-| Endpoint | What it does |
+| Evidence | What it tells us |
 | --- | --- |
-| `POST /api/reviews` | Creates a review. Send `item`, `merchant`, optional `catalogId` and `included`, required `draft`, and optional `reference`. Each image has `name` and a Base64 `data` image URL. Supply `supersedes` to revise a change request and reuse its original where available. |
-| `GET /api/reviews` or `GET /api/reviews/{id}` | Returns saved status, findings, feedback, and decision. A reviewer opens the case in the desk to run the browser comparison. |
-| `GET /api/reviews/{id}/approved-image` | Returns the approved image bytes once a decision exists. |
-| `GET /api/reviews/{id}/evidence` | Downloads the decision, findings, and feedback as JSON. |
+| **41%** of consumers surveyed said AI-generated ads bothered them. [Kantar, Media Reactions 2024](https://www.kantar.com/press-center/more-marketers-to-pull-back-on-x-ad-spend-than-ever-before) | Consumers already have reservations about AI advertising. The survey covered ads in general. |
+| A **297-person** food-image experiment included a group of **90** who saw images without labels. That group rated AI-generated food more appetising on average. [Food Quality and Preference, Study 2](https://www.sciencedirect.com/science/article/pii/S095032932400051X) | The edit can influence appeal before a customer knows how the photo was made. The study measured perceived appeal. |
+| **Zomato, August 2024** — the company announced plans to remove AI-generated dish photos after complaints about misleading images. [OECD AI Incidents Monitor](https://oecd.ai/en/incidents/2024-08-18-8dd9) | Delivery platforms already handle the consequences when photos set the wrong expectations. |
 
-Desk updates require the record revision and reject stale changes. An approved record identifies which image to publish. Before deployment, run the comparison under the host's authenticated review workflow, supply actor identities, restrict each review to its merchant or catalog team, and apply the host's media retention rules.
+## Run the demo
 
-## Product pilot
+Use Node.js 22.13 or newer. The guided walkthrough runs without a Python installation, model download or API key.
 
-**First user.** The catalog reviewer at a multi-location restaurant, online-ordering provider, or menu agency already checking new listing images. The payer is the person responsible for the catalogs and handling complaints when photos promise more than customers receive. Start where the same team can supply a reference and change the listing before publication.
-
-**Sales pitch.** Give your catalog team one place to spot misleading menu photo edits and send back a fix. Each review ends with the photo to publish or a merchant note they can act on.
-
-**Test the buyer case.** Put the same 30–50 listing revisions through normal manual review and assisted review. Include independently labeled clean edits, added sides, ingredient-like changes, and cases where the original is missing. Randomize review order and avoid giving one reviewer the same listing twice. Measure material changes caught, clean drafts flagged, median active review time, and the share of listings with a usable original. Keep sample cases out of the pilot results. Reviewer feedback captures how the tool's flags were interpreted. Independent labels are needed to measure misses.
-
-**Test the business outcome.** If the review step helps, run a limited live pilot and track photo-mismatch support contacts per 1,000 orders compared with a matched set of listings. Record review effort and any delays in updating the catalog. A paid pilot is justified when the combined review-time and mismatch-support savings exceed operating costs. No customer or refund impact has been measured in this prototype.
-
-## Audit a pair in the evaluation lab
-
-1. Load an original camera photo and the corresponding edited draft.
-2. Enter the seller’s description and edit provenance if available. Run the comparison to see candidate regions and changes in detected counts. Reviewers can record actual counts and label the outcome before running the automated check.
-3. For a corrected draft, outline the entire meal on the reference and choose a studio background or your own empty background image. The app copies the selected region from the reference, places it in front of the new background, and runs the checks on the result. You can restore the previous draft and its review afterward.
-4. Export the evidence. The file includes the exact input images, hashes, model and prompt details when entered, visual regions, detections, vision observations when available, and reviewer judgments. Import the file to verify the hashes and replay the local pixel and detector checks.
-
-## Optional on-device vision-language model
-
-Run an Ollama installation whose cloud features are disabled, with a vision-capable model installed locally. Configure its server with `OLLAMA_NO_CLOUD=1` and restart that Ollama process. Then set the installed model tag for this app:
-
-```powershell
-$env:AS_ADVERTISED_VISION_MODEL = 'your-installed-vision-model:latest'
-npm.cmd start
+```sh
+git clone https://github.com/vanshika1030/as_advertised.git
+cd as_advertised
+npm ci
+npm start
 ```
 
-The app checks Ollama at `127.0.0.1:11434` and requires an installed model with a vision capability. The three runs use seeds 1, 2, and 3. The evidence contains the prompt, any returned model digest, and each pass. Check the individual results in the export. Runs may vary across model versions and hardware. An absent or interrupted vision result is visible in the app.
+Open **[the cheeseburger walkthrough](http://127.0.0.1:4173/cheeseburger)** in your browser.
 
-## GHCI evaluation
+1. **Merchant** — uncheck *Fries*. The photo still shows them, so the publish button switches off. Restore the selection and publish to see what happens if the declaration is wrong.
+2. **Diner** — compare the checkout image with the delivery. Grant permission to use the photo and send the report.
+3. **Merchant** — open the report and try the second ad. See why it gets held. Approve the diner photo, then check the order history. The old order still shows what the diner saw at checkout.
 
-Use the planned 8 photos × 2 editors × 2 prompts × 3 runs for a 96-edit baseline, and keep the image editor, exact prompt, run ID, and any seed with each pair. Two reviewers can record their judgments independently in separate browser profiles. Resolve differences before recording the benchmark label. Use the **Benchmark** tab to measure the fraction of confirmed changes caught and false flags on clean cases. The matched panels use the same cases for the combined and vision-only results. Cases labeled unclear are excluded from the main rate denominators and retained in the exported case list. The illustrated fixture is also excluded from the metric denominators.
+Want to try your own images? [Install the local model](evaluation/README.md#2-set-up-the-local-dish-model), then open [Add a dish](http://127.0.0.1:4173/check), [Merchant](http://127.0.0.1:4173/merchant) or [Diner](http://127.0.0.1:4173/diner). The regular catalog starts empty. For a temporary menu with example dishes, use [rehearsal mode](evaluation/README.md#4-walk-through-both-portals).
 
-Pixel alignment uses small translations and a brightness adjustment. Changed pixels can reflect styling or camera geometry. COCO-SSD has a limited class list and can miss bowls or sides. A detection count is evidence for review. Exact food weights and ingredients require evidence beyond the image pair. The corrected draft depends on an accurate outline and a background that does not depict additional food.
+> **Local prototype.** Both roles share one machine. The community examples are fictional. The platform integration runs against simulated signed events. No live delivery service receives listings or reports. Use test order identifiers.
 
-## Checks
+## From upload to correction
 
-```powershell
-npm.cmd test
+| Moment | What the app does | What can go wrong |
+| --- | --- | --- |
+| **Before publication** | Suggest visible items and preselect them. An explicit “not served” blocks the photo. A merchant can dispute an incorrect suggestion. | A merchant can tick every box. The app labels this as a declaration and keeps serving checks separate. |
+| **At packing** | Request one photo on selected orders. Compare visible items and, for weighed listings, read the scale. | A staged serving can pass. Sampling and later diner feedback provide separate evidence. |
+| **After delivery** | Compare the report with the listing version attached to the order. A report on the current version requests a replacement. | An ordinary report can trigger review, but it carries zero voting weight. A real item can also be hidden from view. |
+| **During correction** | Check for reused photos and compare a proposed burger ad with recent delivery evidence. Save the approved photo as a new version. | A new file can still make the same promise. Closing a report alone leaves the photo request open. |
+
+A diner can share a report with the [community](http://127.0.0.1:4173/diner?reports) without giving the restaurant permission to use their image. Reusing it on the menu requires agreement from both parties.
+
+## System architecture
+
+```mermaid
+flowchart TB
+    M["Merchant · listing and packing"] --> API
+    D["Diner · report and consent"] --> API
+    P["Provider simulator · signed events"] --> V["Ed25519 verification"]
+    V --> API["Node.js HTTP API"]
+    API --> CLIP["Python worker · OpenCLIP"]
+    API --> CV["Image rules · bowls and green spots"]
+    API --> OCR["Scale reader · RapidOCR and OpenCV"]
+    CLIP --> R["Listing and correction rules"]
+    CV --> R
+    OCR --> R
+    R --> DB[("SQLite · versions, photos and reports")]
+    API --> L["Packing and delivery records"]
+    L --> DB
+    L --> S["Receipt-backed match rate"]
+    DB --> H["Merchant review and order history"]
+    classDef core fill:#203830,color:#fff,stroke:#203830
+    classDef review fill:#fff2dc,color:#452d15,stroke:#bd6631
+    class API,DB core
+    class R,H,S review
 ```
 
-The tests cover cosmetic lighting changes, added content, uncertain alignment, missing counts, detector thresholds, benchmark scoring, and approval and change-request rules. Repeat real image editor and optional vision model runs for experimental results.
+The browser uses JavaScript modules and Canvas. The separate [evaluation lab](http://127.0.0.1:4173/lab) adds image alignment, TensorFlow.js COCO-SSD in a Web Worker and optional local vision-language review through Ollama. Browser findings are advisory. The menu API recomputes its own evidence from the submitted images.
+
+### How the checks work
+
+**1. Look beyond the main dish.** The [Python worker](scripts/dish_model.py) encodes one full image and 18 overlapping crops with OpenCLIP ViT-B/32. Two 3 × 3 grids use crops at 60% and 36% of the image dimensions. A small drink in a corner can score strongly even when the burger dominates the frame. The [Node adapter](dish-model.mjs) considers the whole image, best and second-best scores, and competing labels. These similarities are heuristic signals. They are unsuitable for allergen decisions.
+
+**2. Locate visible changes.** [Connected components and geometry](public/food-details.mjs) separate a coloured sauce region from a bowl with a dark rim. Small round green regions need rice-like pixels around them. This path returns coordinates. The [burger comparison](public/burger-state.mjs) instead compares item suggestions and relative scores for grilled and breaded patties. It can flag a difference without knowing its exact location.
+
+**3. Check a serving when evidence is available.** Three reports on a dish in 30 days prompt a deeper review. It compares top, side and close-up views. For a weighed dish, the [scale reader](scripts/scale_reader.py) needs at least two agreeing OCR passes with no conflicting accepted reading. The server subtracts the empty container from the filled reading and rejects manual readings. A digit on a photographed scale cannot establish what eventually reached the diner.
+
+**4. Preserve the checkout record.** The [menu service](menu-api.mjs) keeps versioned listings, content hashes and visual fingerprints. For burger corrections it checks up to three reports on the current version, prioritising receipt-backed evidence. SQLite transactions protect multi-step updates. A stale submission must be refreshed before it can change the current listing.
+
+### Failure handling
+
+| Failure | Behaviour |
+| --- | --- |
+| The vision worker stalls or its queue is full | The adapter caps outstanding requests at six and stops a stalled worker after 120 seconds. A report can still be filed if recognition is busy or unavailable. A replacement needs a successful check. |
+| A merchant retries a packing request | The original sampling decision stays attached to that order. Selected checks expire after 15 minutes. |
+| A scale display is ambiguous | The reader requests a retake. A typed weight cannot override the result. |
+| Someone reuses a receipt | The server consumes it once in a transaction. Duplicate feedback is rejected. |
+
+## Who can change the score?
+
+**A photo can start a review. Only a receipt-backed diner response can change the public match rate.** The [delivery service](delivery.mjs) verifies provider-signed events, binds the purchase to its checkout photo and stores a digest of the single-use receipt. A valid receipt establishes a recorded purchase. The buyer still supplies the opinion.
+
+- **Match rate** = buyers answering “match” ÷ buyers giving a definite answer. The most recent definite response by delivery date counts once per buyer and dish over 90 days.
+- **Coverage** = buyers giving a definite answer ÷ distinct delivered buyers. An unanswered order still matters to coverage.
+- **Publication** requires 10 responding buyers, 20% coverage and a delivery in the last 14 days. The app displays a 95% Wilson interval for respondents. Self-selection and collusion can still bias the result.
+
+The [integration test](scripts/check-verification.mjs) registers ten simulated deliveries, checks that an altered event is rejected, tries a receipt twice and verifies that eight matches produce 80% only once the minimum is reached.
+
+## What the experiments found
+
+Two selected meals were tested at native size and four resized widths. **Each row measures repeatability on the same example.** The burger rules were tuned on that example. These figures cannot estimate accuracy across restaurants.
+
+| Check | Native | 1200 px | 960 px | 720 px | 480 px | Total |
+| --- | :---: | :---: | :---: | :---: | :---: | ---: |
+| Extra green sauce bowl | ✓ | ✓ | ✓ | ✓ | ✓ | **5/5** |
+| Extra red sauce bowl | ✓ | ✓ | ✓ | ✓ | ✓ | **5/5** |
+| Pea-like spots | — | ✓ | ✓ | ✓ | ✓ | **4/5** |
+| Alerts on a recompressed original | 0 | 0 | 0 | 0 | 0 | **0/5** |
+| Fries and onion rings flagged | ✓ | ✓ | ✓ | ✓ | ✓ | **5/5** |
+| Milkshake difference flagged | ✓ | — | — | — | — | **1/5** |
+
+The native rice image missed the threshold for green spots. At 480 px, the burger comparison fell back to the general inventory and also suggested a corn dog and crisps. The replacement ad and delivery photo stayed fixed across the burger runs. The system held that ad and accepted the consented correction in every run.
+
+| Run from the repository root | What you can inspect |
+| --- | --- |
+| `npm test` | Unit and regression tests, including saved photo hashes and consent rules |
+| `npm run test:verification` | Signed events, duplicate receipts and score thresholds in memory |
+| `npm run replay:rice` | Pixel checks and JPEG controls · [recorded output](evaluation/rice-recorded.json) |
+| `npm run replay:burger` | Fresh local inference and correction policy · [setup](evaluation/README.md) · [recorded output](evaluation/burger-recorded.json) |
+| `npm run test:scale` | Synthetic scale displays and a 150 g packing check against a 250 g listing · [OCR setup](docs/operator-guide.md#automatic-scale-reading) |
+
+## What would it cost a kitchen?
+
+The first order for a new photo gets a packing check. At the routine **5%** rate, a kitchen handling 1,000 subsequent orders would expect about **50 photo requests** if the rate stayed constant. Actual workload will depend on the mix of listings and reports.
+
+| [Sampling rule](packing.mjs) | Next-order probability |
+| --- | ---: |
+| Five recent checks without flags and no recent buyer concerns | 2% |
+| Routine sampling | 5% |
+| One flagged check or a recent receipt-backed concern | 20% |
+| Two flagged checks or at least three distinct concerned buyers | 40% and a recheck prompt |
+
+The policy looks at the last five completed or expired checks for the current listing and 30 days of buyer concerns for the dish. These pilot thresholds need field validation. In local mode the app cannot see orders the kitchen never enters.
+
+### Measuring impact in a pilot
+
+A restaurant chain or ordering platform could start with a catalog team that already reviews menu changes. Randomly assign comparable listings to assisted or usual review. Measure **photo-mismatch contacts per 1,000 orders**, clean photos incorrectly held, median reviewer time and extra packing time. A useful pilot should save more in support and review work than it costs kitchens to collect evidence. Refund savings and customer trust gains remain unmeasured.
+
+For a multi-restaurant rollout, the next engineering steps are authenticated roles, tenant isolation, an independent order feed, privacy and retention controls, and an appeals process. The current server binds to loopback. [Read the integration contract](docs/integration.md) for the signed event format and deployment constraints.

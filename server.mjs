@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +10,10 @@ import { menuApi } from './menu-api.mjs';
 const port = Number(process.env.PORT || 4173);
 const address = '127.0.0.1';
 const origin = `http://${address}:${port}`;
+const localGallery = ['shore','thali','sugarcane','music','street'].every(name =>
+  existsSync(new URL('./public/goa/' + name + '.png', import.meta.url)));
 const files = new Map([
+  ['/gallery.mjs', [localGallery ? 'public/gallery-goa.mjs' : 'public/gallery.mjs','text/javascript; charset=utf-8']],
   ['/', ['public/menu.html', 'text/html; charset=utf-8']],
   ['/merchant', ['public/menu.html', 'text/html; charset=utf-8']],
   ['/check', ['public/menu.html', 'text/html; charset=utf-8']],
@@ -19,13 +23,13 @@ const files = new Map([
   ['/cheeseburger', ['public/burger.html','text/html; charset=utf-8']],
   ['/burger.css', ['public/burger.css','text/css; charset=utf-8']],
   ...['burger','burger-state'].map(name=>['/'+name+'.mjs',['public/'+name+'.mjs','text/javascript; charset=utf-8']]),
-  ['/demo/replacement.png', ['.model/demo/replacement.png','image/png']],
-  ['/demo/burger.json', ['.model/demo/burger.json','application/json']],
+  ['/demo/replacement.png', ['samples/demo/replacement.png','image/png']],
+  ['/demo/burger.json', ['samples/demo/burger.json','application/json']],
   ['/pair.css', ['public/pair.css','text/css; charset=utf-8']],
   ...['pair','pair-state'].map(name=>['/'+name+'.mjs',['public/'+name+'.mjs','text/javascript; charset=utf-8']]),
-  ['/demo/ad.jpg', ['.model/demo/ad.jpg','image/jpeg']],
-  ['/demo/meal.png', ['.model/demo/meal.png','image/png']],
-  ['/demo/results.json', ['.model/demo/results.json','application/json']],
+  ['/demo/ad.jpg', ['samples/demo/ad.jpg','image/jpeg']],
+  ['/demo/meal.png', ['samples/demo/meal.png','image/png']],
+  ['/demo/results.json', ['samples/demo/results.json','application/json']],
   ...['intake','claims','community'].map(name=>['/'+name+'.mjs',['public/'+name+'.mjs','text/javascript; charset=utf-8']]),
   ['/brand.css', ['public/brand.css','text/css; charset=utf-8']],
   ['/plate.svg', ['public/plate.svg','image/svg+xml']],

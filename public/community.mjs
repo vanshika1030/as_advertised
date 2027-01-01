@@ -1,23 +1,17 @@
 import {categories} from './claims.mjs';
 import {examples} from './feed-examples.mjs';
-const signs=[
-  ['thali','Thali menu','A freestanding board with photographs of thalis outside a restaurant'],
-  ['shore','Beach café','A snack and fruit menu beside the water'],
-  ['music','Food & music','Colourful restaurant and opening posters on a roadside pole'],
-  ['street','Local shops','Signs for a guest house and a craft shop on a turquoise wall'],
-  ['sugarcane','Juice stall','A sugarcane juice banner above a small shop']
-];
+import { signs, galleryName } from './gallery.mjs';
 function offset(i,current){
   const n=signs.length;
   return (i-current+n+2)%n-2;
 }
 function caption(index){
-  return `${signs[index][1]} · Goa`;
+  return `${signs[index][1]} · ${galleryName}`;
 }
 export function postcards(index=0){
-  return `<section class="postcards" aria-label="Street signs in Goa" aria-roledescription="carousel" data-index="${index}">
-    <div class="prints">${signs.map(([id,name,alt],i)=>`<figure data-offset="${offset(i,index)}" aria-hidden="${i!==index}">
-      <img src="/goa/${id}.png" alt="${alt}" class="sign-${id}" draggable="false">
+  return `<section class="postcards" aria-label="${galleryName} photos" aria-roledescription="carousel" data-index="${index}">
+    <div class="prints">${signs.map(([id,name,alt,src],i)=>`<figure data-offset="${offset(i,index)}" aria-hidden="${i!==index}">
+      <img src="${src}" alt="${alt}" class="sign-${id}" draggable="false">
     </figure>`).join('')}</div>
     <div class="photo-nav">
       <button type="button" data-move="-1" aria-label="Previous photo">←</button>

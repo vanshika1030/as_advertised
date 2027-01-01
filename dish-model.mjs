@@ -17,6 +17,10 @@ function shutdown(child) {
   }
 }
 
+export function stopDishWorker() {
+  if (worker) shutdown(worker);
+}
+
 function start() {
   if (worker) return worker;
   const child = spawn(process.env.AS_ADVERTISED_PYTHON || 'python', ['-u','scripts/dish_model.py'],

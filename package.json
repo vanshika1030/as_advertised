@@ -3,9 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node server.mjs",
+    "replay:rice": "node evaluation/rice.mjs",
+    "replay:burger": "node evaluation/burger.mjs",
     "rehearse": "node scripts/rehearse.mjs",
     "test": "node --test",
     "test:verification": "node scripts/check-verification.mjs",
@@ -16,5 +20,8 @@
   "dependencies": {
     "@tensorflow-models/coco-ssd": "2.2.3",
     "@tensorflow/tfjs": "4.22.0"
+  },
+  "devDependencies": {
+    "sharp": "0.35.6"
   }
 }

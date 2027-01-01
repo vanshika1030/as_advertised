@@ -1,0 +1,77 @@
+[
+  {
+    "size": null,
+    "blocked": "Change the listing photo to remove items you do not serve.",
+    "flags": [
+      "Fries",
+      "Onion rings",
+      "Milkshake"
+    ],
+    "missing": [
+      "Fries",
+      "Onion rings",
+      "Milkshake"
+    ],
+    "hold": "Replacement on hold. Fries — Visible in the ad. Hard to find in the delivery photo. Patty looks different — The new photo shows a crispy coating. The delivered patty looks grilled.",
+    "corrected": true,
+    "score": 0
+  },
+  {
+    "size": 1200,
+    "blocked": "Change the listing photo to remove items you do not serve.",
+    "flags": [
+      "Fries",
+      "Onion rings"
+    ],
+    "missing": [
+      "Fries",
+      "Onion rings"
+    ],
+    "hold": "Replacement on hold. Fries — Visible in the ad. Hard to find in the delivery photo. Patty looks different — The new photo shows a crispy coating. The delivered patty looks grilled.",
+    "corrected": true,
+    "score": 0
+  },
+  {
+    "size": 960,
+    "blocked": "Change the listing photo to remove items you do not serve.",
+    "flags": [
+      "Fries",
+      "Onion rings"
+    ],
+    "missing": [
+      "Fries",
+      "Onion rings"
+    ],
+    "hold": "Replacement on hold. Fries — Visible in the ad. Hard to find in the delivery photo. Patty looks different — The new photo shows a crispy coating. The delivered patty looks grilled.",
+    "corrected": true,
+    "score": 0
+  },
+  {
+    "size": 720,
+    "blocked": "Change the listing photo to remove items you do not serve.",
+    "flags": [
+      "Fries",
+      "Onion rings"
+    ],
+    "missing": [
+      "Fries",
+      "Onion rings"
+    ],
+    "hold": "Replacement on hold. Fries — Visible in the ad. Hard to find in the delivery photo. Patty looks different — The new photo shows a crispy coating. The delivered patty looks grilled.",
+    "corrected": true,
+    "score": 0
+  },
+  {
+    "size": 480,
+    "blocked": "Change the listing photo to remove items you do not serve.",
+    "missing": [
+      "Onion rings",
+      "Fries",
+      "Corn dog",
+      "Crisps"
+    ],
+    "hold": "Replacement on hold. Fries — Visible in the ad. Hard to find in the delivery photo. Patty looks different — The new photo shows a crispy coating. The delivered patty looks grilled.",
+    "corrected": true,
+    "score": 0
+  }
+]

@@ -1,0 +1,9 @@
+# Python 3.11. Use the PyTorch CPU wheel index for torch and torchvision if desired.
+torch==2.13.0
+torchvision==0.28.0
+open_clip_torch==3.3.0
+Pillow==10.4.0
+huggingface_hub==0.36.2
+safetensors==0.8.0
+numpy==1.26.4
+timm==1.0.28
