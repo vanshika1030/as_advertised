@@ -13,6 +13,19 @@ const files = new Map([
   ['/', ['public/menu.html', 'text/html; charset=utf-8']],
   ['/merchant', ['public/menu.html', 'text/html; charset=utf-8']],
   ['/check', ['public/menu.html', 'text/html; charset=utf-8']],
+  ['/feed-examples.mjs',['public/feed-examples.mjs','text/javascript; charset=utf-8']],
+  ...Array.from({length:8},(_,i)=>['/feed/'+i+'.jpg',['public/feed/'+i+'.jpg','image/jpeg']]),
+  ['/demo', ['public/pair.html','text/html; charset=utf-8']],
+  ['/cheeseburger', ['public/burger.html','text/html; charset=utf-8']],
+  ['/burger.css', ['public/burger.css','text/css; charset=utf-8']],
+  ...['burger','burger-state'].map(name=>['/'+name+'.mjs',['public/'+name+'.mjs','text/javascript; charset=utf-8']]),
+  ['/demo/replacement.png', ['.model/demo/replacement.png','image/png']],
+  ['/demo/burger.json', ['.model/demo/burger.json','application/json']],
+  ['/pair.css', ['public/pair.css','text/css; charset=utf-8']],
+  ...['pair','pair-state'].map(name=>['/'+name+'.mjs',['public/'+name+'.mjs','text/javascript; charset=utf-8']]),
+  ['/demo/ad.jpg', ['.model/demo/ad.jpg','image/jpeg']],
+  ['/demo/meal.png', ['.model/demo/meal.png','image/png']],
+  ['/demo/results.json', ['.model/demo/results.json','application/json']],
   ...['intake','claims','community'].map(name=>['/'+name+'.mjs',['public/'+name+'.mjs','text/javascript; charset=utf-8']]),
   ['/brand.css', ['public/brand.css','text/css; charset=utf-8']],
   ['/plate.svg', ['public/plate.svg','image/svg+xml']],
@@ -89,7 +102,8 @@ const server = createServer(async (req, res) => {
     if (!entry) return sendJson(res, 404, { error: 'File unavailable.' });
     const path = fileURLToPath(new URL(entry[0], import.meta.url));
     const info = await stat(path);
-    res.writeHead(200, { 'Content-Type': entry[1], 'Content-Length': info.size, 'Cache-Control': 'no-cache' });
+    if(pathname.startsWith('/demo/'))res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+    res.writeHead(200, { 'Content-Type': entry[1], 'Content-Length': info.size, 'Cache-Control': pathname.startsWith('/demo/')?'no-store':'no-cache' });
     if (req.method === 'HEAD') return res.end();
     createReadStream(path).on('error', () => res.destroy()).pipe(res);
   } catch (error) {

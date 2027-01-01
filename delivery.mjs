@@ -137,11 +137,12 @@ export function deliveryLedger(db, key, clock = Date.now) {
     db.prepare('INSERT INTO receipt_issues VALUES(?,?,?)').run(row.receipt,Number(input.missing===true),Number(input.small===true));
     return { saved: true };
   }
-  function recentConcerns(dish) {
+  function recentConcerns(dish,listing=null) {
     if(!trusted())return 0;
     return get(`SELECT count(DISTINCT buyer) AS n FROM deliveries d
       LEFT JOIN receipt_issues r ON d.receipt=r.receipt WHERE d.dish=? AND delivered>=?
-      AND (d.answer='mismatch' OR r.missing=1 OR r.small=1)`,dish,clock()-30*DAY).n;
+      AND (? IS NULL OR d.listing=?)
+      AND (d.answer='mismatch' OR r.missing=1 OR r.small=1)`,dish,clock()-30*DAY,listing,listing).n;
   }
   function score(dish) {
     const now = clock();

@@ -1,10 +1,11 @@
 import { inspectListing } from './check.mjs';
-import { wizard, connectResult, resize } from './intake.mjs';
+import { wizard, connectResult, resize, menuPhoto } from './intake.mjs';
 import { home, community, types, postcards, movePostcard } from './community.mjs';
 import { status } from './claims.mjs';
 import { dataUrl, readPhoto } from './images.mjs';
 
 const diner = location.pathname === '/diner';
+if(diner)document.querySelector('#demo-link').href='/cheeseburger?role=diner';
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#editor');
 const content = document.querySelector('#editor-content');
@@ -15,6 +16,7 @@ let dish;
 let ticket;
 let filter = 'all';
 let busy = false;
+let practice=false;
 let previewUrl;
 
 let activeEvidence;
@@ -22,6 +24,7 @@ let activeEvidence;
 const landing=location.pathname==='/', editing=location.pathname==='/check';
 const query=new URLSearchParams(location.search);
 const feed=query.has('reports');
+const notices=typeof BroadcastChannel==='function'?new BroadcastChannel('menu-updates'):null;
 if(!landing)document.querySelector(diner?'nav a[href="/diner"]':'nav a[href="/merchant"]').setAttribute('aria-current','page');
 
 function escape(value) {
@@ -41,8 +44,22 @@ function image(id) { return base + '/image/' + id; }
 async function api(input) {
   const response = input ? await fetch(base, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input)
-  }) : await fetch(base + (diner ? '/diner' : ''), { cache: 'no-store' });
+  }) : await fetch(base + (diner||landing ? '/diner' : ''), { cache: 'no-store' });
   const result = await response.json();
+  if(response.headers.get('X-Rehearsal')==='1'&&!practice){
+    practice=true;
+    document.body.classList.add('practice');
+    const reset=document.querySelector('#demo-link');
+    reset.textContent='New take ↻';
+    reset.href='#restart';
+    reset.onclick=event=>{
+      event.preventDefault();
+      if(!busy&&confirm('Start a new take? This restores the four sample dishes and clears temporary orders.')){
+        void run(async()=>{await api({action:'restart-take'});location.assign('/')});
+      }
+    };
+    document.querySelector('footer span').textContent='Practice workspace · Sample dishes and ratings';
+  }
   if (!response.ok) throw new Error(result.error || 'Could not complete the operation.');
   return result;
 }
@@ -61,13 +78,30 @@ function upload(label, camera = false) {
 
 function empty() {
   return `<section class="empty panel">${postcards(diner?1:4)}<div><h2>${diner?'No dishes here yet':'Start with your first dish'}</h2>
-    <p>${diner?'A merchant needs to save a listing first.':'Add a menu image and compare it with three views of the real serving.'}</p>
-    <a href="${diner?'/merchant':'/check'}" class="primary">${diner?'Open merchant view':'Check a listing'} →</a></div></section>`;
+    <p>${diner?'A merchant needs to save a listing first.':'Start with the menu photo. You can check a serving later.'}</p>
+    <a href="${diner?'/merchant':'/check'}" class="primary">${diner?'Open merchant view':'Add a dish'} →</a></div></section>`;
 }
 
-function metric(score) {
+function matchBadge(row){
+  if(!row)return '';
+  const sample=practice&&row.exampleRate;
+  const percent=sample?Math.round(100*sample.matched/sample.count):row.score.percent;
+  const pending=row.photoPending||row.recheck?.due;
+  const label=pending?'Photo under review':percent!=null?percent+'% photo match':
+    row.current.version>1?'Photo updated':row.servingChecked||row.inspection?'Serving checked':'New listing';
+  const tone=pending?'review':percent!=null||row.current.version>1?'match':'fresh';
+  return `<span class="match-badge ${tone}">${label}${sample&&!pending?'<span>Demo</span>':''}</span>`;
+}
+function metric(row) {
+  const {score}=row;
+  if(practice||score.state==='offline'){
+    const sample=practice&&row.exampleRate;
+    const copy=row.photoPending||row.recheck?.due?'Waiting for a replacement photo.':
+      sample?sample.matched+' of '+sample.count+' sample diners said the photo matched.':
+      row.current.version>1?'Earlier reports stay with this dish.':'Waiting for verified diner feedback.';
+    return `<div class="match-summary">${matchBadge(row)}<small>${copy}</small></div>`;
+  }
   const label = {
-    offline: 'Delivery provider unavailable',
     collecting: score.count + ' of ' + score.minBuyers + ' diners needed',
     stale: 'No recent delivery records',
     'low-coverage': 'Too few customers responded',
@@ -77,13 +111,14 @@ function metric(score) {
     <span class="ring" style="--progress:${score.percent ?? 0}%"><strong>${score.percent === null ? '—' : score.percent + '%'}</strong></span>
     <div><h3>Diner match rate</h3>
     <p>${label[score.state]}</p>
-    <small>${score.state === 'offline' ? 'No public score yet' : 'All photos · Last ' + score.days + ' days · ' + score.coverage + '% response coverage'}</small></div>
+    <small>All photos · Last ${score.days} days · ${score.coverage}% response coverage</small></div>
   </div>`;
 }
 
 function methodology(score) {
   return `<details class="explain"><summary>How the rate works</summary>
-    <p>Each diner rates the photo they ordered from using a private, single-use delivery link. Kitchen decisions, photo scans and ordinary reports have no vote.</p>
+    ${practice?'<p>Demo percentages illustrate the share of diners who said the dish matched its photo. Practice reports never change these examples.</p>':''}
+    <p>Only a verified receipt can cast a vote. Reporting a mismatch with a receipt counts once. Kitchen decisions, photo scans and reports without receipts have no vote.</p>
     <p>We count each buyer’s latest definite response by delivery date across all photos of this dish over ${score.days} days. Changing the photo keeps that history.</p>
     <p>Showing a rate requires ${score.minBuyers} responding buyers, responses from at least ${score.minCoverage}% of eligible buyers and a delivery within ${score.freshnessDays} days.</p>
     ${score.state !== 'offline' ? '<p>' + score.count + ' of ' + score.eligible + ' distinct buyers gave a definite answer.</p>' : ''}
@@ -96,9 +131,10 @@ function dishList() {
     <button data-action="reload" class="square" aria-label="Refresh menu" title="Refresh menu">↻</button></header>
     <div class="menu-items">${dishes.map(row => `
       <button class="menu-item" data-dish="${row.id}" aria-pressed="${row.id === dish.id}">
-        <img src="${image(row.current.photo)}" alt=""><span><b>${escape(row.name)}</b>
+        ${diner&&row.photoPending?'<span class="held-thumb">In review</span>':`<img src="${image(row.current.photo)}" alt="">`}<span><b>${escape(row.name)}</b>
         <small>${escape(row.restaurant)}</small>
-        ${diner ? '' : '<small>' + row.orders.filter(order => needsReview(order)).length + ' to review</small>'}</span>
+        ${matchBadge(row)}
+        ${!diner&&row.orders.some(needsReview)?'<small class="attention">'+row.orders.filter(needsReview).length+' to review</small>':''}</span>
       </button>`).join('')}</div>
 
   </aside>`;
@@ -108,20 +144,102 @@ function needsReview(order) {
   return order.verdict === 'pending' || order.evidence.some(item => item.kind === 'report' && (!order.reviewed || item.created > order.reviewed));
 }
 
+function concernText(row){
+  const {reports,buyers}=row.recheck;
+  return reports?reports+(reports===1?' order reported a mismatch.':' orders reported a mismatch.'):
+    buyers?'A verified diner raised a concern.':'This photo shows items marked as not served.';
+}
+function photoRequest(row){
+  const reports=row.orders.filter(o=>o.listing===row.current.id).flatMap(o=>o.evidence.filter(e=>e.kind==='report'));
+  const allowed=reports.filter(r=>r.reuse);
+  open('Replace the menu photo',`<form data-task="correct" data-dish="${row.id}" data-listing="${row.current.id}">
+    <div class="serving-request"><div><h3>${escape(row.name)}</h3><small>${escape(row.restaurant)} · ${concernText(row)}</small></div></div>
+    ${reports[0]?`<div class="order-pair"><figure><figcaption>Menu at checkout</figcaption><img src="${image(row.current.photo)}" alt="Current listing"></figure><figure><figcaption>What arrived</figcaption><img src="${image(reports[0].photo)}" alt="Diner photo"></figure></div>
+    <div class="note">“${escape(reports[0].note)}”${reports[0].missing?.length?'<br><strong>Check these differences</strong> · '+reports[0].missing.map(escape).join(', '):''}</div>`:''}
+    <label class="consent"><input type="radio" name="method" value="kitchen" checked>Use a new kitchen photo</label>
+    <div id="kitchen-upload">${upload('Photograph the real serving',true)}
+      ${practice&&!row.exampleRate?'<button type="button" class="practice-photo" data-example="replacement.png"><img src="/demo/replacement.png" alt="">Try another burger ad →</button>':''}
+      <p class="note" role="status" id="photo-verdict" hidden></p></div>
+    ${allowed.map(r=>`<label class="reuse-choice"><input type="radio" name="method" value="${r.id}"><img src="${image(r.photo)}" alt="Diner’s serving"><span>Use this diner photo<small>Menu use allowed by diner</small></span></label>`).join('')||'<small>No diner has granted menu use. Upload your own serving photo.</small>'}
+    <label class="consent"><input type="checkbox" required name="approve">I approve this photo for the restaurant menu. It shows what we serve.</label>
+    <button class="primary">Update menu photo →</button>
+    <small>Closing this window leaves the photo request open.</small></form>`);
+  updateApproval(content.querySelector('form'));
+}
+function updateApproval(form){
+  const ready=form.elements.method.value!=='kitchen'||form.checkedFile===form.selected&&Boolean(form.selected);
+  form.elements.approve.checked=false;
+  form.elements.approve.disabled=!ready;
+  form.querySelector('.primary').disabled=!ready;
+}
+async function previewCorrection(form,file){
+  form.checkedFile=null;
+  updateApproval(form);
+  const verdict=form.querySelector('#photo-verdict');
+  verdict.hidden=!file;
+  if(!file)return;
+  verdict.textContent='Checking the proposed photo against the delivery…';
+  try{
+    const photo=await readPhoto(file);
+    try{
+      await api({action:'preview-correction',method:'kitchen',dish:form.dataset.dish,listing:form.dataset.listing,
+        photo:{data:await dataUrl(await menuPhoto(photo))}});
+    }finally{URL.revokeObjectURL(photo.url)}
+    if(form.selected!==file)return;
+    form.checkedFile=file;
+    verdict.textContent='Photo check complete. Confirm that this is what you serve.';
+  }catch(error){
+    if(form.selected!==file)return;
+    verdict.textContent=error.message;
+  }
+  if(form.elements.method.value==='kitchen'){
+    updateApproval(form);
+    if(form.isConnected)verdict.scrollIntoView({block:'nearest'});
+  }
+}
+async function correctPhoto(form){
+  const choice=form.elements.method.value;
+  const payload={action:'correct',dish:form.dataset.dish,listing:form.dataset.listing,
+    method:choice==='kitchen'?'kitchen':'diner',approve:form.elements.approve.checked};
+  if(choice==='kitchen'){
+    const file=form.selected||form.elements.photo.files[0]||form.elements.capture?.files[0];
+    if(!file)throw Error('Choose a new photo of the real serving.');
+    const pic=await readPhoto(file);
+    try{payload.photo={data:await dataUrl(await menuPhoto(pic))}}finally{URL.revokeObjectURL(pic.url)}
+  }else payload.report=choice;
+  message('Checking the replacement photo…');
+  await api(payload);
+  dialog.close();await refresh(payload.dish);notices?.postMessage('saved');
+  message('Menu updated. Earlier orders keep their original photos and ratings.');
+}
+function promptForServing(){
+  if(diner||!dish||dialog.open)return;
+  const row=[dish,...dishes].find(d=>d.recheck.due&&!sessionStorage.getItem('prompt:'+d.current.id));
+  if(!row)return;
+  sessionStorage.setItem('prompt:'+row.current.id,'shown');
+  photoRequest(row);
+}
 function overview() {
   const { current } = dish;
+  const excluded=diner?dish.excluded:dish.declarations.filter(i=>i.answer==='excluded').map(i=>i.label);
   const canReplace = !diner && dish.orders.some(row => row.listing === current.id && row.evidence.some(e => e.kind === 'order'));
-  return `<section class="panel overview">
-    <a href="${image(current.photo)}" target="_blank" rel="noopener" class="listing" aria-label="Enlarge menu photo"><img src="${image(current.photo)}" alt="Current menu photo"></a>
+  return `${!diner&&dish.recheck.due?`<section class="note review-notice"><div><b>New serving photo required</b>
+    <p>${concernText(dish)}</p></div><button class="primary" data-action="correct">Replace menu photo →</button></section>`:''}
+  ${diner&&dish.photoPending?'<p class="note">Photo under review · The restaurant has been asked for a new serving photo.</p>':''}
+  <section class="panel overview">
+    ${diner&&dish.photoPending?`<div class="listing hold"><b>Awaiting a new photo</b><a href="${image(current.photo)}" target="_blank" rel="noopener">View previous listing for an order ↗</a></div>`:
+      `<a href="${image(current.photo)}" target="_blank" rel="noopener" class="listing" aria-label="Enlarge menu photo"><img src="${image(current.photo)}" alt="Current menu photo"></a>`}
     <div class="dish-info"><small>${escape(dish.restaurant)}</small><h2>${escape(dish.name)}</h2>
       <p>${escape([dish.size,dish.description].filter(Boolean).join(' · '))}</p>
+      ${excluded.length?`<p class="note"><b>Pictured, not included</b> · ${excluded.map(escape).join(', ')}</p>`:''}
+      ${diner&&!dish.servingChecked&&!dish.exampleRate&&current.version===1?'<small>Merchant listing · Serving not yet checked</small>':''}
       ${diner&&dish.included?.length?`<p class="includes"><b>Merchant includes</b> · ${dish.included.map(escape).join(', ')}</p>`:''}
       ${diner&&dish.unseen?.length?`<small>Unclear in the serving photos · ${dish.unseen.map(escape).join(', ')}</small>`:''}
       ${diner&&dish.weightSource?`<small>${dish.weightSource==='photos'?'Scale photos checked for one serving. Your order may vary.':'Merchant-stated weight · no scale photos'}</small>`:''}
-      ${diner?'':`<div class="check-info"><span class="chip">${status(dish.inspection)}</span>
+      ${diner?'':`<div class="check-info"><span class="chip">${dish.inspection?status(dish.inspection):'Menu only'}</span>
       ${dish.inspection?'<button class="text-link" data-action="inspection">View 3 angles</button>':''}
-      <a class="text-link" href="/check?dish=${dish.id}">${dish.inspection?'Recheck':'Check listing'} →</a></div>`}
-      ${metric(dish.score)}
+      <a class="text-link" href="/check?dish=${dish.id}">${dish.inspection?'Recheck':'Optional three-view check'} →</a></div>`}
+      ${metric(dish)}
       <div class="actions">
       ${diner ? `${dish.score.state !== 'offline' ? '<button data-action="receipt" class="primary">Rate with receipt</button>' : ''}
         <button data-action="report" class="${dish.score.state === 'offline' ? 'primary' : 'secondary'}">Report a mismatch</button>` :
@@ -156,8 +274,10 @@ function packingPanel(){
   return `<section class="panel pack-panel"><header><div><h2>Spot checks</h2>
     <small>${local?'Local pilot · order IDs entered here':'Connected · platform orders'}</small></div>
     ${local?'<button class="primary" data-action="pack">Pack an order →</button>':'<button class="secondary" data-action="reload">Refresh orders</button>'}</header>
-    <p>${!p.total?'First order gets a check. ':''}About ${p.policy.percent}% of later orders need one photo. ${escape(p.policy.reason)}.</p>
-    ${!dish.inspection?`<small>Photo comparison only. <a href="/check?dish=${dish.id}">Check this listing</a> to set a weight and included items.</small>`:''}
+    <p>We check the first order, then ask for a packing photo on about ${p.policy.percent} in every 100 orders.</p>
+    <small>If three verified buyers flag this dish within 30 days, we check about 40 in 100 orders.</small>
+    ${dish.recheck.recent?`<p><b>Last 30 days · ${dish.recheck.recent} ${dish.recheck.recent===1?'report':'reports'}</b> · ${dish.recheck.flagged} with visual differences · ${dish.recheck.verified} verified receipts</p>`:''}
+    ${dish.recheck.recent>=3?`<a class="text-link" href="/check?dish=${dish.id}">Repeated complaints · Check three views →</a>`:''}
     ${p.policy.recheck?`<a class="text-link" href="/check?dish=${dish.id}">Repeated concerns · recheck this dish →</a>`:''}
     ${p.total?`<small>${p.sampled} selected out of ${p.total} orders · ${p.flagged} flagged or missed</small>`:''}
     ${[...p.pending,...p.history].map(row=>`<button class="pack-line ${row.state}" data-pack-id="${row.id}"><b>Order ${escape(row.code)}</b>
@@ -245,18 +365,19 @@ function orderHistory() {
 }
 
 async function refresh(id = dish?.id) {
-  if(landing){app.innerHTML=home();return}
+  if(landing){app.innerHTML=home();await api();return}
   dishes=await api();
-  if(editing) return wizard(app,api,dishes);
+  if(editing) return wizard(app,api,dishes,practice);
   dish=dishes.find(row=>row.id===id)??dishes[0];
   render();
-  if(feed)await community(document.querySelector('#feed'),escape,!diner,dishes,open);
+  if(feed)await community(document.querySelector('#feed'),escape,!diner,dishes,open,matchBadge);
+  promptForServing();
 }
 
 function render(){
   const path=diner?'/diner':'/merchant';
   app.innerHTML=`<header class="heading"><h1>${diner?'Diner':'Merchant'} <em>${diner?'corner':'desk'}</em></h1>
-    ${diner?(feed&&dish?'<a class="primary" href="/diner">Report a mismatch →</a>':''):'<a class="primary" href="/check">＋ Check a listing</a>'}</header>
+    ${diner?(feed&&dish?'<a class="primary" href="/diner">Report a mismatch →</a>':''):'<a class="primary" href="/check">＋ Add a dish</a>'}</header>
     <div class="subnav"><a href="${path}" class="${feed?'':'active'}">${diner?'Explore':'My menu'}</a>
     <a href="${path}?reports" class="${feed?'active':''}">${diner?'Community feed':'Diner reports'}</a></div>
     ${feed?'<div id="feed"></div>':dish?`<div class="layout">${dishList()}<div class="details">${overview()}${diner?'':packingPanel()+scanPanel()+orderHistory()}</div></div>`:empty()}`;
@@ -275,13 +396,16 @@ function intake(report, code = '') {
   open(report ? 'Report a mismatch' : 'Add order photo', `
     <p class="context">${escape(dish.name)} · ${escape(dish.restaurant)}</p>
     <form data-task="${report ? 'report' : 'order'}">
-    ${report ? '<small>Your photo and note go to the merchant. Only a separate receipt rating affects the public rate.</small>' : ''}
+    ${report ? '<small>Your photo and note go to the merchant. They’ll be asked to replace the listing photo.</small>' : ''}
     ${upload(report ? 'Upload what arrived' : 'Upload the real serving', true)}
+    ${practice&&report&&!dish.exampleRate?'<button type="button" class="practice-photo" data-example="meal.png"><img src="/demo/meal.png" alt="">Load delivery photo &amp; report →</button>':''}
     <label>Order ID<input name="code" maxlength="70" required value="${escape(code)}" ${code ? 'readonly' : ''}></label>
     ${report?`<label>Issue<select name="category">${types}</select></label>`:''}
     <label>${report ? 'What was different?' : 'Order options or substitutions <small>Optional</small>'}
       <textarea name="note" rows="2" maxlength="500" ${report ? 'required' : ''}></textarea></label>
     ${report?`<label class="consent"><input type="checkbox" name="share">Share the comparison, note and merchant reply in this device’s diner feed. Leave out personal details.</label>`:''}
+    ${report?`<label class="consent"><input type="checkbox" name="reuse">Allow the restaurant to use my food photo on this dish’s menu. My note stays separate.</label>`:''}
+    ${report&&dish.score.state!=='offline'?'<label>Receipt code · optional<input type="password" autocomplete="off" name="receipt" minlength="43" maxlength="43"></label><small>Adding a receipt also casts your one mismatch vote for this dish.</small>':''}
     <button class="primary">${report ? 'Submit report' : 'Compare with menu'}</button>
     </form>`);
 }
@@ -298,6 +422,7 @@ function compareView(row, evidence) {
     <figure><figcaption>${evidence.kind === 'report' ? 'What arrived' : 'Real serving'}</figcaption>
     <div class="frame"><img src="${image(evidence.photo)}" alt="Order"></div></figure></div>
     ${evidence.note ? '<p class="note">' + escape(evidence.note) + '</p>' : ''}
+    ${evidence.kind==='report'?`<p><b>${evidence.verified?'Verified purchase':'Order unverified'}</b> · ${evidence.missing?.length?'Not spotted in the serving: '+evidence.missing.map(escape).join(', '):evidence.missing?'No clear missing items':'Photo check unavailable'}</p>`:''}
     <section class="findings"><h3>${result.alerts.length ? 'Possible differences' : result.status === 'quiet' && result.detectorAvailable ? 'No differences flagged' : 'Inconclusive photo check'}</h3>
     ${result.alerts.map((item,index) => `<button data-focus="${index}" aria-pressed="false">${escape(item.label)}</button>`).join('')}
     <p id="detail">Compare the sides, portions and any customisations before deciding.</p>
@@ -314,7 +439,7 @@ function review(row, evidenceId) {
     ${row.evidence.length > 1 ? '<div class="tabs">' + row.evidence.map(item =>
       `<button data-evidence="${item.id}" aria-pressed="${item === activeEvidence}">${item.kind === 'report' ? 'Diner report' : 'Merchant photo'}</button>`).join('') + '</div>' : ''}
     ${compareView(row, activeEvidence)}
-    ${!merchant ? '<p class="note">This report is unverified. Add the merchant’s order photo to check it against your records.</p><button class="primary" data-action="attach">Add merchant photo</button>' :
+    ${!merchant ? '<p class="note">Compare the report with your own packing photo.</p><button class="primary" data-action="attach">Add merchant photo</button>' :
       `<form data-task="review">
         <small>Kitchen notes only · Your decision cannot change the diner rate.</small>
         <div class="actions"><button class="primary" value="match">Looks right</button>
@@ -344,8 +469,12 @@ function closePreview() {
 }
 
 function selectUpload(form, file) {
+  if(form.dataset.task==='correct')form.elements.approve.checked=false;
   closePreview();
   form.selected = file;
+  const example=form.querySelector('.practice-photo');
+  if(example)example.hidden=Boolean(file);
+  if(form.dataset.task==='correct')void previewCorrection(form,file);
   const preview = form.querySelector('.preview');
   preview.hidden = !file;
   if (file) {
@@ -363,20 +492,29 @@ async function compare(form, action) {
   let listing;
   try {
     const fields = form.elements;
-    const photo = {name:'order.jpg',data:await dataUrl(await resize(real))};
+    const photo = {name:'order.jpg',data:await dataUrl(action==='report'?await menuPhoto(real):await resize(real))};
     const code = fields.code.value;
     const target = await api({ action: 'lookup', code, dish: dish.id });
+    if(action==='report'&&target.reported)throw Error('This order already has a report. It can only be counted once.');
     message('Comparing the menu and the real serving…');
     const response = await fetch(image(target.photo));
     if (!response.ok) throw new Error('Could not open the saved menu photo.');
     listing = await readPhoto(await response.blob(), 'Listing');
     const result = await inspectListing(real, listing);
-    const saved = await api({ action, dish: dish.id, listing: target.id, code, note: fields.note.value, result, photo, category:fields.category?.value,share:fields.share?.checked });
+    const saved = await api({ action, dish: dish.id, listing: target.id, code, note: fields.note.value, result, photo, category:fields.category?.value,share:fields.share?.checked,
+      reuse:fields.reuse?.checked,receipt:fields.receipt?.value.trim() });
     dialog.close();
     filter = 'all';
     await refresh();
     if (action === 'report') {
+      notices?.postMessage('report');
       message(fields.share.checked?'Report shared. Open Community feed to see the comparison.':'Report sent privately to this local merchant workspace.');
+      if(saved.flags?.length){
+        open('Report sent',`<div class="order-pair"><figure><figcaption>Menu at checkout</figcaption><img src="${image(target.photo)}" alt="Menu photo"></figure><figure><figcaption>What arrived</figcaption><img src="${await dataUrl(real.blob)}" alt="Delivery photo"></figure></div>
+          <h3>Possible differences</h3>${saved.flags.map(flag=>`<p class="check-result"><strong>${escape(flag.label)}</strong> · ${escape(flag.detail)}</p>`).join('')}
+          <p class="note">The restaurant has been asked for a new photo. Only verified receipts affect the match rate.</p>
+          ${practice?`<a class="primary" href="/merchant?dish=${dish.id}">View merchant inbox →</a>`:''}`);
+      }
     } else review(dish.orders.find(row => row.id === saved.ticket));
   } finally {
     URL.revokeObjectURL(real.url);
@@ -419,6 +557,7 @@ async function showReceipt(receipt) {
 
 async function feedback(answer,form) {
   await api({ action: 'feedback', ...rating, answer,missing:form.elements.missing.checked,small:form.elements.small.checked });
+  notices?.postMessage('report');
   rating = null;
   dialog.close();
   await refresh();
@@ -457,11 +596,17 @@ document.addEventListener('submit', event => {
   if (action === 'pack') return void run(() => pack(form));
   if (action === 'proof') return void run(() => proof(form));
   if (action === 'respond') return void run(()=>respond(form));
+  if (action === 'correct') return void run(()=>correctPhoto(form));
   void run(() => compare(form, action));
 });
 
 document.addEventListener('change', event => {
   const target = event.target;
+  if(target.name==='method'&&target.form?.dataset.task==='correct'){
+    target.form.querySelector('#kitchen-upload').hidden=target.value!=='kitchen';
+    updateApproval(target.form);
+  }
+  if(target.type==='file'&&target.form?.dataset.task==='correct')target.form.elements.approve.checked=false;
   if (!editing && target.type === 'file' && target.files.length) selectUpload(target.form, target.files[0]);
   if (target.id === 'filter') { filter = target.value; render(); }
 });
@@ -473,10 +618,28 @@ for (const name of ['drop','dragover']) document.addEventListener(name, event =>
   if (name === 'drop' && !busy && event.dataTransfer.files.length) selectUpload(area.closest('form'), event.dataTransfer.files[0]);
 });
 
-document.addEventListener('click', event => {
+document.addEventListener('click', async event => {
   const control = event.target.closest('button');
   if (!control || busy) return;
   const data = control.dataset;
+  if(practice&&data.example){
+    const form=control.form;
+    const delivery=data.example==='meal.png';
+    control.disabled=true;
+    try{
+      const res=await fetch(delivery?'/demo/meal.png':'/demo/replacement.png');
+      if(!res.ok)throw Error('Choose a photo from your files.');
+      const file=new File([await res.blob()],data.example,{type:'image/png'});
+      if(!form.isConnected)return;
+      if(delivery){
+        form.elements.code.value||='1042';
+        form.elements.note.value||='No fries or onion rings. I got a soft drink instead of the milkshake.';
+      }
+      selectUpload(form,file);
+    }catch(error){message(error.message)}
+    finally{control.disabled=false}
+    return;
+  }
   if(data.packId){
     const row=[...dish.packing.pending,...dish.packing.history].find(r=>r.id===data.packId);
     if(row)packDialog(row);
@@ -510,6 +673,7 @@ document.addEventListener('click', event => {
       item.detail.replace(/reference|original/g, 'order photo').replace(/draft/g, 'menu photo');
   }
   switch (data.action) {
+    case 'correct':photoRequest(dish);break;
     case 'pack':open('Pack an order',`<form data-task="pack"><p>${escape(dish.name)} · ${escape(dish.restaurant)}</p>
       <label>Order ID<input name="code" required maxlength="70" autocomplete="off"></label>
       <small>Enter each order once. A selected order needs one photo in 15 minutes.</small><button class="primary">Check order →</button></form>`);break;
@@ -532,14 +696,20 @@ dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); }
 dialog.addEventListener('close', () => {
   if (!dialog.open) { rating = null; closePreview(); content.replaceChildren(); }
 });
-window.addEventListener('focus', () => {
-  if (!busy && !dialog.open && dish && !editing && !landing) void run(() => refresh());
-});
+function syncWorkspace(){
+  if (!busy && !dialog.open && !editing && !landing) void run(() => refresh());
+}
+window.addEventListener('focus',syncWorkspace);
+if(notices)notices.onmessage=syncWorkspace;
 async function start() {
   const receipt = diner && new URLSearchParams(location.hash.slice(1)).get('receipt');
   if (receipt) history.replaceState(null, '', '/diner');
   await refresh(query.get('dish'));
-  if(query.has('saved')&&!editing&&!diner&&!landing){message('Listing saved. View all three angles or add a real order.');history.replaceState(null,'','/merchant?dish='+dish.id)}
+  if(query.has('saved')&&!editing&&!diner&&!landing&&dish){
+    notices?.postMessage('saved');
+    message(dish.inspection?'Serving check saved. You can view all three angles.':'Dish added. The first mismatch report will request a new serving photo.');
+    history.replaceState(null,'','/merchant?dish='+dish.id)
+  }
   if (receipt) await showReceipt(receipt);
 }
 void run(start);

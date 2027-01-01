@@ -6,6 +6,7 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "node server.mjs",
+    "rehearse": "node scripts/rehearse.mjs",
     "test": "node --test",
     "test:verification": "node scripts/check-verification.mjs",
     "test:scale": "python -B scripts/test_scale.py && node scripts/check-scale.mjs",

@@ -57,12 +57,18 @@ function send(request){
 }
 
 const ingredients=new Map();
+const thumbnails=new WeakMap();
+const burgerScores=new WeakMap();
+export const burgerHints=items=>burgerScores.get(items);
+const foodScenes=new WeakSet();
+export const hasFoodScene=items=>foodScenes.has(items);
+export const thumbOf=items=>thumbnails.get(items);
 export async function inventory(input){
   const bytes=photo(input).bytes;
   if(bytes.length>8000000)throw new ReviewError(413,'Choose a smaller photo.');
   const hash=createHash('sha256').update(bytes).digest('hex');
   if(ingredients.has(hash))return ingredients.get(hash);
-  const job=send({inventory:bytes.toString('base64')}).then(({width,height,rgba,choices})=>{
+  const job=send({inventory:bytes.toString('base64')}).then(({width,height,rgba,choices,thumb,foodScene,burger})=>{
     const {bowls,peas}=findFoodDetails({width,height,data:Buffer.from(rgba,'base64')});
     const items=[];
     for(const color of ['Green','Red']){
@@ -73,9 +79,18 @@ export async function inventory(input){
     // Require whole-image evidence for entire dishes, which often resemble
     // other foods in a small crop.
     const dishes=['Dosa','Pizza','Burger','Sandwich','Idli','Samosa'];
-    const selected=choices.filter(c=>c.peak>=.235&&c.lead>=-.017&&(c.second>=.225||c.whole>=.215)
-      &&(!dishes.includes(c.label)||c.whole>=.23)).slice(0,5);
-    return [...items,...selected.map(c=>({label:c.label,boxes:[]}))];
+    const selected=choices.filter(c=>{
+      // A drink in the background may appear in only one crop.
+      if(c.label==='Milkshake')return c.peak>=.238&&c.lead>=-.008&&c.second>=.19;
+      if(c.label==='Burger'&&c.peak>=.25&&c.second>=.23&&c.lead>=-.01)return true;
+      return c.peak>=.235&&c.lead>=-.017&&(c.second>=.225||c.whole>=.215)
+        &&(!dishes.includes(c.label)||c.whole>=.23);
+    }).slice(0,6);
+    const result=[...items,...selected.map(c=>({label:c.label,boxes:[]}))];
+    thumbnails.set(result,thumb);
+    if(burger&&selected.some(i=>i.label==='Burger'))burgerScores.set(result,burger);
+    if(foodScene)foodScenes.add(result);
+    return result;
   });
   if(ingredients.size>=32)ingredients.delete(ingredients.keys().next().value);
   ingredients.set(hash,job);
@@ -94,6 +109,19 @@ export async function compareInventory(input){
     });
     return {...item,seen};
   });
+}
+
+export function conflictsWithDish(view){
+  // A different angle is normal. Look for a competing category as well.
+  return view.displayOnly>.055 || view.nameScore<.12 ||
+    (view.similarity<.55 && view.alternative-view.nameScore>.035) ||
+    (view.similarity<.41 && view.nameScore<.18);
+}
+export async function checkReplacement(menu,proposed,name){
+  const images=[menu,proposed].map(p=>photo(p).bytes.toString('base64'));
+  const {views}=await send({name,images,sides:[]});
+  if(conflictsWithDish(views[1]))
+    throw new ReviewError(422,'This looks like a different dish. Choose a clearer photo of the listed meal.');
 }
 
 export async function comparePacking(menu,packed,name){

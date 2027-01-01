@@ -28,6 +28,11 @@ export async function resize(photo,filter='none'){
   context.drawImage(photo.image,0,0,surface.width,surface.height);
   return jpeg(surface);
 }
+// Keep small items intact when the local model can already read the upload.
+export function menuPhoto(photo){
+  return photo.blob.size<=8000000&&Math.max(photo.width,photo.height)<=2048
+    ?photo.blob:resize(photo);
+}
 const release=p=>{if(p) URL.revokeObjectURL(p.url)};
 function fingerprint(p) {
   const data=canvas(24,24,p.image).context.getImageData(0,0,24,24).data;
@@ -52,14 +57,20 @@ function itemMarks(pic){
     `<rect x="${b.x*pic.width}" y="${b.y*pic.height}" width="${b.width*pic.width}" height="${b.height*pic.height}" rx="10" fill="none" stroke="${item.spots?'#9bffcc':'#ffdc7c'}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>`));
   return marks?.length?`<svg aria-hidden="true" class="item-marks" viewBox="0 0 ${pic.width} ${pic.height}">${marks.join('')}</svg>`:'';
 }
-function options(pic){
+function options(pic,listingOnly){
   if(!pic)return '';
   if(pic.itemError)return `<p class="note">${safe(pic.itemError)} <button class="text-link" type="button" data-suggest>Try again</button></p>`;
   if(!pic.items)return '<p role="status" class="finding-items">Looking for food and sides in your photo…</p>';
-  if(!pic.items.length)return '<p class="note">No clear suggestions. Add visible sides in the ingredients field.</p>';
+  const changePhoto='<button type="button" class="text-link" data-change-photo>Change photo →</button>';
+  const excluded=pic.items.filter(i=>pic.answers[i.label]==='excluded').map(i=>safe(i.label));
+  const warning=pic.blocked?'This photo is linked to a diner report. Choose a different photo.':
+    excluded.length?'Shown but not included — '+excluded.join(', ')+'. Upload an accurate photo or correct your selection.':'';
+  const notice=warning?`<p class="note" role="alert">${warning} ${changePhoto}</p>`:'';
+  if(!pic.items.length)return notice||'<p class="note">No clear suggestions. Add visible sides in the ingredients field.</p>';
   const done=pic.items.filter(i=>pic.answers[i.label]).length;
   const choices=pic.items.map((item,n)=>{
     const value=pic.answers[item.label];
+    if(listingOnly)return `<label class="menu-choice"><input type="checkbox" data-choice="included" data-item="${n}" ${value==='included'?'checked':''}>${item.count>1?item.count+' × ':''}${safe(item.label)}</label>`;
     return `<div class="item-row" data-answer="${value||''}"><b>${itemPreview(pic,item)}${item.count>1?item.count+' × ':''}${safe(item.label)}</b>
       <div class="item-picks" role="group" aria-label="${safe(item.label)}">
         <label><input type="checkbox" data-choice="included" data-item="${n}" ${value==='included'?'checked':''}>Included</label>
@@ -67,9 +78,9 @@ function options(pic){
         <button type="button" data-item="${n}" data-choice="misread" aria-pressed="${value==='misread'}">Misread</button>
       </div></div>`;
   }).join('');
-  return `<section class="item-check"><div class="line"><h3>What comes with the order?</h3><b>${done} / ${pic.items.length}</b></div>
-    <small>Check what you serve. Choose “Misread” for a wrong guess.</small>${choices}
-    ${Object.values(pic.answers).includes('excluded')?'<p class="note">Photo shows extras. Use the real food photo in Review to replace it.</p>':''}</section>`;
+  return `<section class="item-check"><div class="line"><h3>What comes with the order?</h3><b>${listingOnly?(pic.items.length-excluded.length)+' included':done+' / '+pic.items.length}</b></div>
+    <small>${listingOnly?'We’ve ticked the items we spotted. Untick anything you don’t serve.':'Check what you serve. Choose “Misread” for a wrong guess.'}</small>${listingOnly?'<div class="menu-choices">'+choices+'</div>':choices}
+    ${notice}</section>`;
 }
 function itemResults(items){
   if(!items?.length)return '';
@@ -136,18 +147,27 @@ export function connectResult(el,check,menu){
   draw();
 }
 
-export async function wizard(app,api,dishes){
+export async function wizard(app,api,dishes,practice=false){
   const params=new URLSearchParams(location.search),id=params.get('dish');
   const dish=dishes.find(d=>d.id===id);
   if(id&&!dish)throw Error('Dish unavailable. Open My menu to start again.');
+  const listingOnly=!dish;
   const prior=dish?.inspection?.portion;
   const photos={}, state={name:dish?.name||'',restaurant:dish?.restaurant||dishes[0]?.restaurant||'',description:dish?.description||'',
-    unit:prior?.unit||'g',promised:prior?.unit==='pieces'?prior.promised:'',menu:[],top:[]};
+    unit:prior?.unit||'pieces',promised:prior?.unit==='pieces'?prior.promised:1,menu:[],top:[]};
   let pair=null;
   const picture=async p=>({name:'photo.jpg',data:await dataUrl(p.blob)});
   function drawOptions(){
     const node=el('#suggestions');
-    if(node)node.innerHTML=options(photos.menu);
+    if(node)node.innerHTML=options(photos.menu,listingOnly);
+    if(listingOnly){
+      const save=el('.wizard-actions .primary');
+      const blocked=Boolean(photos.menu?.blocked);
+      const excluded=Object.values(photos.menu?.answers??{}).includes('excluded');
+      const scanning=photos.menu&&!photos.menu.items&&!photos.menu.itemError;
+      save.disabled=blocked||excluded||Boolean(scanning);
+      save.textContent=blocked?'Change photo to publish':excluded?'Review selection':scanning?'Scanning photo…':'Publish menu photo →';
+    }
     const preview=el('[data-drop="menu"]');
     if(preview){
       preview.querySelector('.item-marks')?.remove();
@@ -160,7 +180,11 @@ export async function wizard(app,api,dishes){
     pic.itemError=null;
     pic.answers??={};
     pic.searching=(async()=>{
-      try{pic.items=(await api({action:'ingredients',photo:await picture(pic)})).items}
+      try{
+        const result=await api({action:'ingredients',listingOnly,photo:await picture(pic)});
+        pic.items=result.items;pic.blocked=result.blocked;
+        if(listingOnly)pic.answers=Object.fromEntries(pic.items.map(item=>[item.label,'included']));
+      }
       catch(e){pic.itemError=e.message}
       finally{pic.searching=null;if(pic===photos.menu)drawOptions()}
     })();
@@ -183,7 +207,8 @@ export async function wizard(app,api,dishes){
     return `<div class="slot"><div><b>${label}</b><small>${weighed&&key==='side'?'Food and display together · show g':help[i]}</small></div>
       <label class="target" data-drop="${key}"><input type="file" data-slot="${key}" accept="image/jpeg,image/png,image/webp" aria-label="${label}">
       ${photo?`<img src="${photo.url}" alt="${titles[i]}"><span class="source">${photo.camera?'Camera':'Upload'} · Change</span>`:icon(i)+'<span>Choose photo</span>'}</label>
-      <button type="button" class="secondary" data-camera="${key}"><i class="camera"></i>Take photo</button></div>`;
+      <div class="photo-actions"><button type="button" class="secondary" data-camera="${key}"><i class="camera"></i>Take photo</button>
+      ${practice&&listingOnly&&key==='menu'?'<button type="button" class="primary" data-burger-ad>Load burger ad</button>':''}</div></div>`;
   }
   function marking(key,label) {
     return `<figure><figcaption>${label} · ${state[key].length} <button type="button" class="undo" data-undo="${key}">Undo</button></figcaption>
@@ -205,8 +230,8 @@ export async function wizard(app,api,dishes){
       const claim=target();
       if(claim&&state.unit!=='g')throw Error('This listing promises '+claim+' g. Select scale photos.');
       node.textContent=claim?'Advertised · '+claim+' g. We’ll compare this with the scale.':
-        state.unit==='g'?(pic?'No weight detected. ':'')+'Two scale photos set the net weight automatically.':
-        'Tap each piece in the menu and top view next.';
+        state.unit==='g'?'For food sold by weight, add empty and filled scale photos next.':
+        'For a combo, count the main item. One burger is one serving.';
     }catch(e){node.classList.add('short');node.textContent=e.message}
   }
   async function readMenu(pic){
@@ -271,19 +296,20 @@ export async function wizard(app,api,dishes){
       <small>Check the highlighted digits. If they’re wrong, retake the photo. A display reading alone can’t confirm the food’s true weight.</small></div>`;
   }
   function render(){
-    app.innerHTML=`<div class="stepsbar">${['Menu & details','Real serving','Review'].map((name,i)=>`<span class="${step===i?'now':step>i?'done':''}"><b>${step>i?'✓':i+1}</b>${name}</span>`).join('')}</div>
+    app.innerHTML=`<div class="stepsbar" ${listingOnly?'hidden':''}>${['Menu & details','Real serving','Review'].map((name,i)=>`<span class="${step===i?'now':step>i?'done':''}"><b>${step>i?'✓':i+1}</b>${name}</span>`).join('')}</div>
       <div class="wizard"><header><h1>${['What’s on the menu?','Show the real serving.','Check the difference.'][step]}</h1>
-      <p>${['Add the listing diners will see.','Three distinct views of the same meal. Use original, unfiltered photos.',safe(state.name)+' · '+safe(state.restaurant)][step]}</p></header>
+      <p>${listingOnly?'Add one menu photo and confirm what’s included. No serving photos needed.':
+        [dish.recheck?.due?'Repeated diner concerns · Check this listing against your next serving.':'Serving check · Confirm the menu, then add three views.', 'Three distinct views of the same meal. Use original, unfiltered photos.',safe(state.name)+' · '+safe(state.restaurant)][step]}</p></header>
       <form id="intake" class="panel">
       ${step===0?`<div class="listing-form">${slot(0)}<div class="fields">
         ${field('Restaurant & branch','restaurant','required maxlength="100" '+(dish?'readonly':''))}
         ${field('Dish name','name','required maxlength="90" '+(dish?'readonly':''))}
         ${field('Sides & ingredients <small>Optional · separate with commas</small>','description','maxlength="300"')}
-        <div class="portion-choice"><b>How is it sold?</b>
+        ${listingOnly?'':`<div class="portion-choice"><b>How is it sold?</b>
         <div role="group" aria-label="Measure by"><button type="button" data-unit="g" aria-pressed="${state.unit==='g'}">Scale photos · g</button>
         <button type="button" data-unit="pieces" aria-pressed="${state.unit==='pieces'}" ${prior?.unit==='g'?'disabled':''}>Count pieces</button></div>
         ${state.unit==='pieces'?field('Advertised pieces','promised','type="number" required min="1" max="100"'):''}
-        <small id="portion-note" role="status"></small></div>
+        <small id="portion-note" role="status"></small></div>`}
       </div></div><div id="suggestions"></div>`:step===1?`${state.unit==='g'?`<section class="weigh-steps"><h3>Weigh before and after${target()?' · '+target()+' g advertised':''}</h3><p>Show the same container and the full display in both shots. Use whole grams. Don’t reset the scale between photos.</p></section><div class="two scale-slots">${slot(4)}${slot(2)}</div><div class="proof">${proof()}</div><h3>Two more angles</h3><div class="two scale-slots">${slot(1)}${slot(3)}</div>`:`<div class="viewslots">${[1,2,3].map(slot).join('')}</div><section class="proof">${proof()}</section>`}`:
       `<div class="result-head">${markChip(status(check))}<span>3 views checked</span><button type="button" class="secondary" data-fix>${backup?'Restore previous image':'Use original food'}</button></div>
       ${backup?'<small>Using the top view with gentle brightness and contrast adjustments. All checks have been rerun.</small>':''}
@@ -293,11 +319,11 @@ export async function wizard(app,api,dishes){
       <label class="consent"><input type="checkbox" required>I reviewed these findings and the actual serving.</label>`}
       <div id="issue" role="alert" hidden></div>
       <div class="wizard-actions">${step?'<button type="button" class="secondary" data-back>← Back</button>':'<a href="/merchant">My menu</a>'}
-        <button class="primary" ${step===2&&(!portion(check.portion).ok||retakes(check.model).length||check.items?.some(i=>i.answer==='excluded'))?'disabled':''}>${[state.unit==='g'?'Weigh the serving →':'Add real photos →','Run three-view check →','Save to menu →'][step]}</button></div>
+        <button class="primary" ${step===2&&(!portion(check.portion).ok||retakes(check.model).length||check.items?.some(i=>i.answer==='excluded'))?'disabled':''}>${listingOnly?'Save to menu →':[state.unit==='g'?'Weigh the serving →':'Add real photos →','Run three-view check →','Save to menu →'][step]}</button></div>
       </form></div>`;
     if(step===2)connectResult(el('#comparison'),check,photos.menu.url);
     if(step===0){
-      menuStatus();if(!photos.menu?.menuError)void readMenu(photos.menu);
+      menuStatus();if(!listingOnly&&!photos.menu?.menuError)void readMenu(photos.menu);
       if(!photos.menu?.itemError)void suggest(photos.menu);
     }
     drawOptions();
@@ -307,7 +333,7 @@ export async function wizard(app,api,dishes){
   async function setPic(key,file,live=false,clean=false){
     const raw=await readPhoto(file);
     let pic;
-    try{pic=await readPhoto(await resize(raw,clean?'brightness(105%) contrast(104%)':'none'),key+'.jpg')}
+    try{pic=await readPhoto(listingOnly&&key==='menu'&&!clean?await menuPhoto(raw):await resize(raw,clean?'brightness(105%) contrast(104%)':'none'),key+'.jpg')}
     finally{release(raw)}
     if((key==='tare'&&Object.values(photos).some(p=>p!==photos.tare&&p.sha256===pic.sha256))||
        (key!=='tare'&&photos.tare?.sha256===pic.sha256)){
@@ -422,15 +448,23 @@ export async function wizard(app,api,dishes){
         if(!photos.menu)throw Error('Choose the menu photo first.');
         if(!state.name.trim()||!state.restaurant.trim())throw Error('Enter both the dish and the restaurant.');
         el('.wizard-actions .primary').textContent='Checking menu…';
-        await Promise.all([readMenu(photos.menu),suggest(photos.menu)]);
-        el('.wizard-actions .primary').textContent=state.unit==='g'?'Weigh the serving →':'Add real photos →';
+        await Promise.all([listingOnly?null:readMenu(photos.menu),suggest(photos.menu)]);
+        el('.wizard-actions .primary').textContent=listingOnly?'Publish menu photo →':state.unit==='g'?'Weigh the serving →':'Add real photos →';
         if(photos.menu.menuError)throw Error(photos.menu.menuError);
         if(photos.menu.itemError)throw Error(photos.menu.itemError);
-        if(photos.menu.items.some(i=>!photos.menu.answers[i.label])){
+        if(!listingOnly&&photos.menu.items.some(i=>!photos.menu.answers[i.label])){
           el('.item-row[data-answer=""] input')?.focus();
           throw Error('Review each suggested item before continuing.');
         }
-        reviewItems(photos.menu.items,photos.menu.answers);
+        if(!listingOnly)reviewItems(photos.menu.items,photos.menu.answers);
+        if(listingOnly){
+          if(photos.menu.blocked||Object.values(photos.menu.answers).includes('excluded'))
+            throw Error('Use a different menu photo showing only what is served.');
+          const response=await api({action:'list',restaurant:state.restaurant,name:state.name,
+            description:state.description,photo:await picture(photos.menu),answers:photos.menu.answers});
+          location.assign('/merchant?dish='+response.dish+'&saved=1');
+          return;
+        }
         validateOffer(state.name,state.description,{unit:state.unit,promised:state.unit==='g'?target():+state.promised},photos.menu.printed,prior);
         step=1;render();window.scrollTo(0,0);
       }else if(step===1)await inspect();
@@ -440,10 +474,25 @@ export async function wizard(app,api,dishes){
   app.addEventListener('click',e=>{
     const t=e.target.closest('button,[data-count],input[data-item]');if(!t||working)return;
     const d=t.dataset;
+    if(practice&&listingOnly&&d.burgerAd!==undefined){
+      guard(async()=>{
+        const response=await fetch('/demo/ad.jpg');
+        if(!response.ok)throw Error('Choose the burger ad from your files.');
+        await setPic('menu',await response.blob());
+        state.restaurant||='Harbour Kitchen';
+        state.name||='Cheeseburger combo';
+        render();
+      });
+      return;
+    }
+    if(d.changePhoto!==undefined){
+      if(step!==0){step=0;render()}
+      el('input[data-slot="menu"]').click();return;
+    }
     if(d.suggest!==undefined){void suggest(photos.menu);return}
     if(d.item!==undefined){
       const pic=photos.menu,item=pic.items[+d.item];
-      pic.answers[item.label]=pic.answers[item.label]===d.choice?null:d.choice;
+      pic.answers[item.label]=listingOnly?(t.checked?'included':'excluded'):(pic.answers[item.label]===d.choice?null:d.choice);
       if(step===2){
         check.items[+d.item].answer=pic.answers[item.label];
         render();
@@ -480,7 +529,12 @@ export async function wizard(app,api,dishes){
       const blob=await getFile(source.photo);
       await setPic('menu',blob,false,true);
       await setPic('top',blob);
-    }else await setPic('menu',await getFile(dish.current.photo));
+    }else{
+      // Keep the exact saved pixels so the ingredient suggestions remain stable.
+      photos.menu=await readPhoto(await getFile(dish.current.photo),'menu.jpg');
+      photos.menu.answers=Object.fromEntries((dish.inspection?.items??dish.declarations??[]).map(i=>[i.label,i.answer]));
+      try{if(target())state.unit='g'}catch{ /* show validation in menuStatus */ }
+    }
   }
   render();
 }

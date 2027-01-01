@@ -1,0 +1,86 @@
+.wrap{width:min(1240px,92%)}
+.route,.trail,footer,.candidate,.checklist label{display:flex;align-items:center}
+.route,.trail{gap:12px}
+.route span,.trail span,.permission{font-size:.86rem;font-weight:650}
+.route span,.trail span.now{padding:7px 13px;background:#efe9db;border-radius:30px}
+.trail span.now{color:white;background:var(--ink)}
+.trail{color:var(--muted)}
+.done,.permission{color:#326438}
+.intro{margin:24px 0 21px}
+h1{font-size:clamp(2.15rem,3.65vw,3.4rem)}
+h2{font-size:1.52rem}
+.layout{grid-template-columns:minmax(0,1fr) minmax(338px,32%);gap:24px}
+.layout section{min-width:0}
+.layout section>figure{max-width:82vh;margin:auto}
+.layout section>figure .frame{max-height:58vh}
+.layout section>figure:not(:has(.preset-ad)) img{max-height:58vh;object-fit:contain}
+.layout section>figure+.caption{max-width:82vh;margin:10px auto}
+.layout:has(section>figure){max-width:calc(82vh + 460px);margin:auto;grid-template-columns:minmax(0,1fr) minmax(348px,40%)}
+.photos{grid-template-columns:1.16fr 1fr;gap:14px}
+.photos.portrait{grid-template-columns:.9fr 1fr}
+.image{min-height:0;background:#f2ede2}
+.portrait .image{max-height:50vh}
+.portrait .frame{width:min(100%,43vh);margin:auto}
+figcaption{padding:14px 16px}
+aside{padding:22px 24px}
+.checklist{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}
+.checklist label{margin:0;padding:13px 0;border-top:1px solid var(--line);gap:9px;cursor:pointer}
+.checklist label:has(input:not(:checked)){color:var(--red)}
+input[type=checkbox]{width:20px;height:20px;accent-color:#37663b;margin:0;flex-shrink:0;cursor:pointer}
+.permit{line-height:1.4;cursor:pointer;gap:12px}
+.warning,.message{background:#fff0d9;padding:12px 15px;font-size:.94rem;border-radius:12px;line-height:1.4}
+.message{display:grid;gap:4px;background:#f0ebdf;margin-top:14px;overflow-wrap:anywhere}
+.message strong{font-size:.86rem}
+.warning p{margin:4px 0}
+.warning strong{color:#99331e}
+.primary:disabled{background:#edeae4;color:#766d62;cursor:not-allowed}
+.upload{position:relative;overflow:hidden;cursor:pointer;padding:11px}
+.caption .upload{padding:6px 12px;margin:0}
+.upload input{inset:0;position:absolute;opacity:0;margin:0;cursor:pointer}
+.upload:focus-within{outline:2px solid var(--ink)}
+.findings{list-style:none;padding:0;counter-reset:item;margin:12px 0}
+.findings li{border-top:1px solid var(--line);padding:10px 0 9px 36px;counter-increment:item;position:relative}
+.findings li:before{content:counter(item);position:absolute;left:0;display:grid;place-items:center;background:#ffdd59;color:var(--ink);font-weight:750;font-size:.86rem;width:25px;height:25px;border-radius:50%}
+.findings p{font-size:.91rem;margin:3px 0 0;line-height:1.35}
+.candidate{background:#282e23;color:#fff;padding:9px 15px 9px 9px;border-radius:14px;gap:13px;width:100%;text-align:left}
+.candidate:hover{color:#fff;background:#394d31}
+.candidate span{flex:1}
+.candidate small{display:block;font-weight:400;color:#f5ebdd;margin-top:3px}
+.candidate img{width:50px;height:57px;border-radius:8px}
+.permission{margin:16px 0 -5px;text-align:center}
+footer{justify-content:space-between;gap:15px;border-top:1px solid var(--line);padding-top:16px;flex-wrap:wrap}
+.mark{pointer-events:none}
+@media(min-width:981px) and (max-height:810px){
+  .bar{min-height:60px}
+  .intro{margin:15px 0 13px}
+  .intro h1{font-size:2.55rem}
+  .layout{gap:16px}
+  aside{padding:16px 19px}
+  .findings li,.checklist label{padding-top:8px;padding-bottom:7px}
+  .findings{margin:9px 0}
+  .primary{margin-top:10px;padding:11px}
+  .permission{margin:10px 0 0}
+  .message{margin-top:8px}
+  .portrait .image{max-height:48vh}
+  .portrait .frame{width:min(100%,41vh)}
+  figcaption{padding:10px 15px}
+}
+@media(max-width:980px){
+  .layout{grid-template-columns:1fr;gap:14px}
+  .route strong{display:none}
+  .checklist{grid-template-columns:repeat(3,1fr)}
+  .intro{gap:4px}
+  .layout:has(section>figure){grid-template-columns:1fr}
+}
+@media(max-width:620px){
+  .route{display:none}
+  .links{gap:14px}
+  .trail{gap:9px}
+  .trail span{font-size:.79rem}
+  .photos{gap:6px}
+  aside{padding:16px}
+  .checklist{grid-template-columns:1fr 1fr;gap:0 9px}
+  .checklist label{font-size:.85rem}
+  figcaption{font-size:.82rem;padding:10px 8px}
+  .caption .upload{font-size:.8rem}
+}

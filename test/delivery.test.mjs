@@ -42,6 +42,22 @@ function setup(t) {
   return {db,score,event,participate,envelope,replace,dish,current,tick:ms => { now += ms; }};
 }
 
+test('receipt-backed complaints lower the rate once per buyer and survive replacement',t=>{
+  const {db,participate,event,score,dish,current}=setup(t);
+  for(let i=0;i<10;i++)participate(i,'match');
+  assert.equal(score().percent,100);
+  const complain={action:'report',dish,listing:current.id,note:'Fries missing',category:'Missing item',result};
+  for(let i=10;i<13;i++){
+    const order=event(i);order.send();
+    db.write({...complain,receipt:order.feedback.receipt,code:String(i),photo:image(i)});
+    assert.throws(()=>db.write({...complain,receipt:order.feedback.receipt,code:'fake'+i,photo:image(i+40)}),/already used/);
+  }
+  assert.equal(score().percent,77);
+  assert.equal(db.catalog(false)[0].recheck.verified,3);
+  db.write({action:'correct',dish,listing:current.id,approve:true,method:'kitchen',photo:image(29)});
+  assert.equal(score().percent,77);
+  assert.equal(db.catalog(false)[0].recheck.due,false);
+});
 test('rejects missing provider, forged signature, substituted photo and browser bypass', t => {
   const offline = menuStore(':memory:');
   t.after(() => offline.close());

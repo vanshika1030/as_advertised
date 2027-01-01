@@ -61,10 +61,11 @@ export function packingLedger(db,{clock,deliveries,connected,orderCode,draw=()=>
   function pending(id){
     const row=get('SELECT * FROM packing WHERE id=? AND source=?',id,source);
     requireOK(row&&row.selected&&!row.result&&clock()<=row.due,'This check is closed or expired. Refresh the merchant page.',409);
-    const item=get('SELECT l.photo,d.name,i.details FROM listings l JOIN dishes d ON d.id=l.dish LEFT JOIN inspections i ON i.listing=l.id WHERE l.id=?',row.listing);
+    const item=get(`SELECT l.photo,d.name,i.details,c.items FROM listings l JOIN dishes d ON d.id=l.dish
+      LEFT JOIN inspections i ON i.listing=l.id LEFT JOIN declarations c ON c.listing=l.id WHERE l.id=?`,row.listing);
     const inspection=JSON.parse(item.details??'null');
     const grams=inspection?.portion.unit==='g'?inspection.portion.promised:null;
-    return {...row,grams,name:item.name,menu:item.photo,items:inspection?.items??[]};
+    return {...row,grams,name:item.name,menu:item.photo,items:inspection?.items??JSON.parse(item.items??'[]')};
   }
   function finish(id,photo,reading,observed,expected=[]){
     const job=pending(id);

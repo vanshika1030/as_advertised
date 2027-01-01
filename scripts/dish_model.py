@@ -36,10 +36,34 @@ foods = {
     'Mushrooms':'sliced mushrooms', 'Corn':'sweet corn kernels', 'Broccoli':'broccoli florets',
     'Berries':'fresh berries', 'Banana':'sliced bananas', 'Ice cream':'scoops of ice cream',
     'Chocolate':'chocolate sauce', 'Crisps':'potato chips', 'Samosa':'samosas',
-    'Pizza':'pizza slices','Burger':'a hamburger', 'Dosa':'a crispy masala dosa',
+    'Pizza':'pizza slices','Burger':'a burger with a burger bun and meat patty', 'Dosa':'a crispy masala dosa',
+    'Onion rings':'breaded deep fried onion rings',
+    'Milkshake':'a chocolate milkshake with whipped cream and a straw',
+    'Corn dog':'a deep fried corn dog on a stick',
+    'Soft drink':'a disposable cup of soda', 'Taco':'a taco in a paper wrapper',
     'Idli':'steamed idli rice cakes', 'Sandwich':'a sandwich', 'Carrot':'carrot slices'
 }
 ingredients = encode(list(foods.values())+['a bare dining table','an empty plate','a blank photo','a scale display','a printed sign'])
+# Use alternative descriptions for combos, where a small crop may contain
+# only the bun or a single side. Reuse the same image embeddings.
+combo = {'Burger':'a large cheeseburger with lettuce and tomato',
+         'Pizza':'a whole round pepperoni pizza with cheese',
+         'Dumplings':'a plate of momo dumplings with a dipping sauce',
+         'Fries':'golden french fries in a cup'}
+combo_vectors = encode(list(combo.values()))
+# Optional burger review uses the same crops as inventory. These are suggestions,
+# not proof of ingredients, and are never used to score a real order.
+burger_prompts = {
+    'Fries': 'a side of french fries in a paper carton',
+    'Breaded patty': 'a crispy breaded fried chicken burger',
+    'Grilled patty': 'a cheeseburger with a grilled hamburger patty',
+    'Cheese': 'a slice of yellow cheese on a burger',
+    'Bacon': 'bacon cheeseburger',
+    'Mushrooms': 'sliced mushrooms on a burger',
+    'Lettuce': 'green lettuce on a burger',
+    'Tomato': 'fresh sliced tomato on a burger'
+}
+burger_vectors = encode(list(burger_prompts.values()))
 
 @torch.inference_mode()
 def inventory(data):
@@ -52,6 +76,10 @@ def inventory(data):
                  for s in (.6,.36) for x in (0.,(1-s)/2,1-s) for y in (0.,(1-s)/2,1-s)]
     vectors=model.encode_image(torch.stack([preprocess(c) for c in crops]),normalize=True)
     scores=vectors @ ingredients.T
+    alternatives=vectors @ combo_vectors.T
+    for i,name in enumerate(combo):
+        j=list(foods).index(name)
+        scores[:,j]=torch.maximum(scores[:,j],alternatives[:,i])
     peaks=scores.max(dim=0).values
     choices=[]
     for j in peaks.argsort(descending=True)[:8].tolist():
@@ -60,7 +88,12 @@ def inventory(data):
                             whole=round(float(scores[0,j]),4),second=round(float(scores[:,j].topk(2).values[1]),4),
                             lead=round(float((scores[:,j]-scores.max(dim=1).values).max()),4)))
     img.thumbnail((960,960),Image.Resampling.LANCZOS)
-    return dict(choices=choices,width=img.width,height=img.height,
+    scene=vectors[0] @ anchors.T
+    extra = (vectors @ burger_vectors.T).topk(2,dim=0).values.T.tolist()
+    burger = {name:[round(v,4) for v in values] for name,values in zip(burger_prompts,extra)}
+    return dict(choices=choices,burger=burger,width=img.width,height=img.height,
+                foodScene=bool(scene[:13].max()>scene[13:].max()),
+                thumb=base64.b64encode(img.resize((16,16)).tobytes()).decode('ascii'),
                 rgba=base64.b64encode(img.convert('RGBA').tobytes()).decode('ascii'))
 
 @torch.inference_mode()
